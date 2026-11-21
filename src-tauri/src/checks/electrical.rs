@@ -203,7 +203,7 @@ pub(super) fn check_splice_currents(data: &ProjectData, library: &Library) -> Ve
                 SpliceIssue::MissingShare { splice_id, wire_ids } => (
                     *splice_id,
                     format!(
-                        "fed in parallel by {} with no share of the current: set the load of each (an equal share if they're the same)",
+                        "fed in parallel by {} with no share of the current, and without their resistance or cut length it can't be split: set the resistance of their wire type, or the load of each",
                         wire_list(wire_ids)
                     ),
                 ),

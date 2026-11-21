@@ -215,6 +215,12 @@ const GT150_SEALED_SOCKETS: &[Contact] = &[
 /// Junior Power Timer 2.8 hembra con sello de cable (catálogo TE 889759-3):
 /// el terminal de las fichas que el taller llama "Mini Timer" (EV1) y de la
 /// bobina VAG.
+///
+/// Corriente (especificación TE 108-18013 rev. F, curvas 7 y 10, contacto
+/// estañado dentro de la carcasa con todos cargados): con 0,5 mm² y 70 °C de
+/// ambiente (el del arnés por defecto), 7,0–7,6 A según la aleación; se toma la
+/// menor. Los 30 A "típicos" de la página de TE son con 2,5 mm² al aire. Las
+/// curvas empiezan en 0,5 mm²: el de 0,22–0,5 mm² queda sin dato.
 const JPT_SEALED_SOCKETS: &[Contact] = &[
     Contact {
         part_number: "929931-1",
@@ -230,7 +236,7 @@ const JPT_SEALED_SOCKETS: &[Contact] = &[
         description: "Junior Power Timer 2.8 receptacle contact, single wire seal, 0.5–1.0 mm²",
         gauge_min: "0.5 mm²",
         gauge_max: "1.0 mm²",
-        max_current_a: None,
+        max_current_a: Some(7.0),
     },
 ];
 

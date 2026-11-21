@@ -74,12 +74,20 @@ export default function Wires({ project, setProject, library, selection, onSelec
   const electricalOf = new Map((electrical?.wires ?? []).map((e) => [e.wire_id, e]));
   const spliceId = (id: number) => project.splice_instances.find((s) => s.id === id)?.short_id ?? `SP${id}`;
 
-  /** Lo deducido por el núcleo, en gris dentro del campo vacío: la suma en un splice, la protección del circuito. */
-  function loadPlaceholder(e: WireElectrical | undefined): string {
-    return e?.load_a != null && e.load_from_splice_id != null ? `${e.load_a.toFixed(1)} (${spliceId(e.load_from_splice_id)})` : "—";
+  /**
+   * Lo deducido por el núcleo (la suma en un splice, la protección del circuito):
+   * el valor en gris dentro del campo vacío, y de dónde sale al pasar el mouse
+   * (en la celda no entra).
+   */
+  function loadHint(e: WireElectrical | undefined): { placeholder: string; title?: string } {
+    if (e?.load_a == null || e.load_from_splice_id == null) return { placeholder: "—" };
+    const splice = spliceId(e.load_from_splice_id);
+    const from = e.load_split ? `its share of what ${splice} feeds, split by resistance with the other wires feeding it in parallel` : `what ${splice} feeds, added up`;
+    return { placeholder: e.load_a.toFixed(1), title: `${e.load_a.toFixed(1)} A: ${from}. A value set here wins.` };
   }
-  function protectionPlaceholder(e: WireElectrical | undefined): string {
-    return e?.protection_a != null && e.protection_from_circuit ? `${e.protection_a.toFixed(1)} (circuit)` : "—";
+  function protectionHint(e: WireElectrical | undefined): { placeholder: string; title?: string } {
+    if (e?.protection_a == null || !e.protection_from_circuit) return { placeholder: "—" };
+    return { placeholder: e.protection_a.toFixed(1), title: `${e.protection_a.toFixed(1)} A: the largest protection of its circuit` };
   }
   const limit = project.project.voltage_drop_limit_v;
 
@@ -179,10 +187,10 @@ export default function Wires({ project, setProject, library, selection, onSelec
               <td>{endInput(wire, "end_a")}</td>
               <td>{endInput(wire, "end_b")}</td>
               <td>
-                <OptionalNumberInput value={wire.load_current_a} placeholder={loadPlaceholder(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
+                <OptionalNumberInput value={wire.load_current_a} {...loadHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
               </td>
               <td>
-                <OptionalNumberInput value={wire.protection_current_a} positive placeholder={protectionPlaceholder(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
+                <OptionalNumberInput value={wire.protection_current_a} positive {...protectionHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
               </td>
               <td className={(electricalOf.get(wire.id)?.circuit_drop_v ?? 0) > limit ? "over-limit" : undefined}>
                 {formatVolts(electricalOf.get(wire.id)?.circuit_drop_v ?? null)}

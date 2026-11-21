@@ -384,6 +384,15 @@ export function wireColors(color: string | null): string[] {
   return (color ?? "").split("/").map((c) => c.trim()).filter(Boolean).slice(0, 2);
 }
 
+/**
+ * El color para comparar: sin mayúsculas ni espacios de más, así "RED", "red" y
+ * "Red / White" contra "red/white" son el mismo color (en la leyenda, el filtro
+ * y la lista de corte sin nombres).
+ */
+export function colorKey(color: string | null): string {
+  return (color ?? "").split("/").map((c) => c.trim().toLowerCase()).filter(Boolean).join("/");
+}
+
 /** Fondo de la muestra de color: un color lleno, o los dos en diagonal. */
 export function swatchBackground(color: string | null): string {
   const [base, stripe] = wireColors(color);
@@ -571,7 +580,7 @@ export interface MergedCutRow {
 export function mergeCutRows(rows: CutRow[]): MergedCutRow[] {
   const merged = new Map<string, MergedCutRow>();
   for (const r of rows) {
-    const key = JSON.stringify([r.wireType, r.color, r.cutMm, r.twist]);
+    const key = JSON.stringify([r.wireType, colorKey(r.color), r.cutMm, r.twist]);
     const m = merged.get(key) ?? { wireType: r.wireType, color: r.color, twist: r.twist, cutMm: r.cutMm, count: 0, ids: [] };
     m.count += 1;
     m.ids.push(r.id);

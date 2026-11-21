@@ -69,6 +69,15 @@ colored.wire_instances[0].color = "red";
 colored.wire_instances[1].color = "red/white";
 assert.deepEqual([...matchWires(colored, legendLibrary, "", null, "red")!], [1]);
 assert.deepEqual([...matchWires(colored, legendLibrary, "", null, "red/white")!], [2]);
+// "RED" y "Red / White" son los mismos colores: la leyenda no los separa.
+colored.wire_instances[2].color = "RED";
+colored.wire_instances[3].color = "Red / White";
+assert.deepEqual([...matchWires(colored, legendLibrary, "", null, "red")!], [1, 3]);
+assert.deepEqual([...matchWires(colored, legendLibrary, "", null, "red/white")!], [2, 4]);
+assert.deepEqual(
+  schematicLegend(colored, legendLibrary, buildSchematic(colored, library, false).links).map((e) => [e.color, e.count]),
+  [["red", 2], ["red/white", 2]],
+);
 assert.equal(matchWires(colored, legendLibrary, "", null, null), null);
 assert.deepEqual([...matchWires(colored, { signal_types: [{ id: 7, name: "GND", default_color: "black" }] } as unknown as Library, "", 7, "violet")!], []);
 // Un bloque acomodado va donde lo dejó el usuario; los demás, donde los pone el automático.

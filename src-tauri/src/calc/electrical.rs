@@ -18,11 +18,14 @@
 //!   cables) o su circuito no tiene fuente, no tiene sentido conocido.
 //! - **Consumo en un splice:** lo que entra es lo que sale. Con el consumo de
 //!   todos los que salen, el único cable que entra sin consumo toma la suma; si
-//!   entran varios en paralelo (una salida del PDM en dos pines), el que falta
-//!   toma la diferencia. Se repite hasta que no se deduce nada más, así sigue por
+//!   entran varios en paralelo (una salida del PDM en dos pines), los que no
+//!   tienen consumo se reparten lo que falta al revés de su resistencia
+//!   (resistencia del conductor × largo de corte: dos cables iguales, la mitad
+//!   cada uno; pedido de Martin del 2026-11-20), y si falta uno solo, toma la
+//!   diferencia. Se repite hasta que no se deduce nada más, así sigue por
 //!   splices encadenados. Lo que no se puede saber se avisa (`SpliceIssue`) y no
 //!   se adivina: sin fuente, con cables que salen sin consumo, con varios en
-//!   paralelo sin su parte, o si no cierra.
+//!   paralelo sin resistencia o largo para repartir, o si no cierra.
 //! - **Protección de un circuito** (cables unidos por splices o por compartir
 //!   una vía): un cable sin protección cargada toma la mayor de su circuito, lo
 //!   más exigente para los cables (un ramal con su propio fusible lleva el suyo).
@@ -58,6 +61,9 @@ pub struct WireElectrical {
     pub load_a: Option<f64>,
     /// Si el consumo se dedujo: el splice al que alimenta.
     pub load_from_splice_id: Option<i64>,
+    /// El consumo deducido es su parte de lo que llevan varios en paralelo,
+    /// repartido según la resistencia de cada uno.
+    pub load_split: bool,
     /// Límite de la protección que lo alimenta (A): el cargado o el de su circuito.
     pub protection_a: Option<f64>,
     /// La protección no se cargó en este cable: es la de su circuito.
@@ -105,7 +111,8 @@ pub enum SpliceIssue {
     /// Cables que salen del splice hacia lo que alimenta, sin consumo: no se
     /// puede sumar lo que entra.
     MissingLoads { splice_id: i64, wire_ids: Vec<i64> },
-    /// Lo alimentan varios cables en paralelo y a más de uno le falta su parte.
+    /// Lo alimentan varios cables en paralelo, a más de uno le falta su parte, y
+    /// a alguno de ellos la resistencia o el largo para repartirla.
     MissingShare { splice_id: i64, wire_ids: Vec<i64> },
     /// Lo que entra (`in_a`, los que lo alimentan con consumo) no es lo que sale.
     Unbalanced {
@@ -284,12 +291,22 @@ fn sum_of(wires: &[i64], load: &HashMap<i64, f64>) -> Option<f64> {
     wires.iter().map(|w| load.get(w).copied()).sum()
 }
 
-/// Consumo de cada cable: el cargado y, splice por splice, el deducido. Devuelve
-/// también a qué splice alimenta cada deducido.
+/// Lo que dedujo `loads`: el consumo de cada cable, a qué splice alimenta cada
+/// deducido, y cuáles son una parte de varios en paralelo.
+struct Loads {
+    load: HashMap<i64, f64>,
+    from_splice: HashMap<i64, i64>,
+    split: HashSet<i64>,
+}
+
+/// Consumo de cada cable: el cargado y, splice por splice, el deducido. Varios en
+/// paralelo sin consumo se reparten lo que falta al revés de su resistencia
+/// (`resistance`, la del cable entero; los que no la tienen no se reparten).
 fn loads(
     data: &ProjectData,
     sides: &BTreeMap<i64, SpliceSides>,
-) -> (HashMap<i64, f64>, HashMap<i64, i64>) {
+    resistance: &HashMap<i64, f64>,
+) -> Loads {
     let mut load: HashMap<i64, f64> = data
         .wire_instances
         .iter()
@@ -299,6 +316,7 @@ fn loads(
         })
         .collect();
     let mut from_splice: HashMap<i64, i64> = HashMap::new();
+    let mut split = HashSet::new();
     loop {
         let mut changed = false;
         for (&splice, side) in sides {
@@ -314,17 +332,44 @@ fn loads(
                 .copied()
                 .filter(|w| !load.contains_key(w))
                 .collect();
-            let [only] = missing[..] else { continue };
+            if missing.is_empty() {
+                continue;
+            }
             let known: f64 = side.feeders.iter().filter_map(|w| load.get(w)).sum();
             let rest = out - known;
-            if rest >= -tolerance_a(out) {
-                load.insert(only, rest.max(0.0));
-                from_splice.insert(only, splice);
-                changed = true;
+            if rest < -tolerance_a(out) {
+                continue;
             }
+            let rest = rest.max(0.0);
+            let shares: Vec<f64> = if let [_] = missing[..] {
+                vec![rest]
+            } else {
+                // Corriente en paralelo: cada uno lleva en proporción a 1/R.
+                let Some(conductance) = missing
+                    .iter()
+                    .map(|w| resistance.get(w).filter(|&&r| r > 0.0).map(|r| 1.0 / r))
+                    .collect::<Option<Vec<f64>>>()
+                else {
+                    continue;
+                };
+                let total: f64 = conductance.iter().sum();
+                conductance.iter().map(|g| rest * g / total).collect()
+            };
+            for (&w, share) in missing.iter().zip(shares) {
+                load.insert(w, share);
+                from_splice.insert(w, splice);
+                if missing.len() > 1 {
+                    split.insert(w);
+                }
+            }
+            changed = true;
         }
         if !changed {
-            return (load, from_splice);
+            return Loads {
+                load,
+                from_splice,
+                split,
+            };
         }
     }
 }
@@ -550,7 +595,25 @@ fn compute_electrical_report(data: &ProjectData, library: &Library) -> Electrica
     let by_splice = wires_at(data, splice_of);
     let (flow, distance) = flows(data);
     let sides = splice_sides(&by_splice, &flow, &distance);
-    let (load, from_splice) = loads(data, &sides);
+    let cut: HashMap<i64, f64> = cut_list(data, library)
+        .into_iter()
+        .map(|c| (c.wire_id, c.cut_length_mm))
+        .collect();
+    let def = |w: &WireInstance| wire_def_of(library, w);
+    // Resistencia de cada cable entero (mΩ), para repartir los paralelos.
+    let resistance: HashMap<i64, f64> = data
+        .wire_instances
+        .iter()
+        .filter_map(|w| {
+            let r = def(w)?.resistance_mohm_per_m? * cut.get(&w.id)? / 1000.0;
+            Some((w.id, r))
+        })
+        .collect();
+    let Loads {
+        load,
+        from_splice,
+        split,
+    } = loads(data, &sides, &resistance);
     let mut feeds: HashMap<i64, Vec<i64>> = HashMap::new();
     let mut splice_issues = Vec::new();
     for (&splice, side) in &sides {
@@ -570,11 +633,6 @@ fn compute_electrical_report(data: &ProjectData, library: &Library) -> Electrica
             *entry = entry.max(p);
         }
     }
-    let cut: HashMap<i64, f64> = cut_list(data, library)
-        .into_iter()
-        .map(|c| (c.wire_id, c.cut_length_mm))
-        .collect();
-    let def = |w: &WireInstance| wire_def_of(library, w);
     let drop: HashMap<i64, Option<f64>> = data
         .wire_instances
         .iter()
@@ -611,6 +669,7 @@ fn compute_electrical_report(data: &ProjectData, library: &Library) -> Electrica
                 wire_id: w.id,
                 load_a: load.get(&w.id).copied(),
                 load_from_splice_id: from_splice.get(&w.id).copied(),
+                load_split: split.contains(&w.id),
                 protection_a: w
                     .protection_current_a
                     .or_else(|| circuit_protection.get(&circuit[&w.id]).copied()),
@@ -862,9 +921,34 @@ mod tests {
     }
 
     #[test]
-    fn two_feeds_in_parallel_need_their_share_and_the_missing_one_takes_the_rest() {
-        // Cinco bobinas de 2 A por dos pines (W1 y W7).
-        let (mut data, library, other) = two_feeds(&[2.0; 5]);
+    fn two_feeds_in_parallel_split_the_current_by_their_resistance() {
+        // Cinco bobinas de 2 A por dos pines iguales (W1 y W7, 1 m): 5 A cada uno.
+        let (mut data, mut library, other) = two_feeds(&[2.0; 5]);
+        let report = electrical_report(&data, &library);
+        assert!(
+            report.splice_issues.is_empty(),
+            "{:?}",
+            report.splice_issues
+        );
+        for w in [1, other] {
+            assert!((of(&report, w).load_a.unwrap() - 5.0).abs() < 1e-9);
+            assert_eq!(of(&report, w).load_from_splice_id, Some(1));
+            assert!(of(&report, w).load_split);
+        }
+        assert!(of(&report, 2).circuit_drop_v.is_some());
+        // Uno de 3 m tiene el triple de resistencia: lleva la cuarta parte.
+        let i = data
+            .wire_instances
+            .iter()
+            .position(|w| w.id == other)
+            .unwrap();
+        data.wire_instances[i].manual_length_mm = Some(3000.0);
+        let report = electrical_report(&data, &library);
+        assert!((of(&report, 1).load_a.unwrap() - 7.5).abs() < 1e-9);
+        assert!((of(&report, other).load_a.unwrap() - 2.5).abs() < 1e-9);
+        data.wire_instances[i].manual_length_mm = Some(1000.0);
+        // Sin la resistencia del tipo de cable no se puede repartir: se pide.
+        library.wire_defs[0].resistance_mohm_per_m = None;
         let report = electrical_report(&data, &library);
         assert_eq!(
             report.splice_issues,
@@ -874,6 +958,11 @@ mod tests {
             }]
         );
         assert_eq!(of(&report, 2).circuit_drop_v, None);
+    }
+
+    #[test]
+    fn a_share_set_by_hand_wins_and_the_other_feed_takes_the_rest() {
+        let (mut data, library, other) = two_feeds(&[2.0; 5]);
         // Con la parte de uno, el otro lleva lo que falta (antes: la suma, 15 A).
         set_load(&mut data, 1, 5.0);
         let report = electrical_report(&data, &library);

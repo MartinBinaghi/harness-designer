@@ -132,6 +132,31 @@
   outline-offset: -1px;
 }
 
+/* Ícono de info de un campo: la explicación, en el tooltip al pasar el mouse. */
+.inspector-info {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+}
+
+.inspector-info:hover,
+.inspector-info:focus {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
 .inspector-input-wide {
   width: 100%;
   box-sizing: border-box;

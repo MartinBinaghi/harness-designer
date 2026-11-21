@@ -157,6 +157,8 @@ export interface WireElectrical {
   load_a: number | null;
   /** Si el consumo se dedujo: el splice donde es la suma de los otros cables. */
   load_from_splice_id: number | null;
+  /** El consumo deducido es su parte de varios en paralelo, repartida según la resistencia. */
+  load_split: boolean;
   /** Límite de la protección que lo alimenta (A): el cargado o el de su circuito. */
   protection_a: number | null;
   protection_from_circuit: boolean;

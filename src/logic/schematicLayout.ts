@@ -16,6 +16,7 @@
  */
 import { devicePinName, type Library } from "../model/library.ts";
 import type { ProjectData, WireEnd } from "../model/project";
+import { colorKey } from "./sheets.ts";
 
 export const PIN_ROW = 22;
 export const BLOCK_HEADER = 44;
@@ -68,8 +69,9 @@ export function anchorY(b: SchematicBlock, cavityId: number | null): number {
 /**
  * Cables que pasan el filtro del esquema: el texto (sin distinguir mayúsculas)
  * en el ID, el nombre, la etiqueta, el color o el tipo de señal, y si se eligió
- * un tipo de señal, ese; si se eligió un color de la leyenda, exactamente ese
- * ("red" no trae los "red/white"; "" = sin color). Sin filtro, `null` (se ven todos).
+ * un tipo de señal, ese; si se eligió un color de la leyenda, exactamente ese,
+ * sin distinguir mayúsculas (`colorKey`: "red" trae los "RED" pero no los
+ * "red/white"; "" = sin color). Sin filtro, `null` (se ven todos).
  */
 export function matchWires(project: ProjectData, library: Library, text: string, signalTypeId: number | null, color: string | null = null): Set<number> | null {
   const q = text.trim().toLowerCase();
@@ -78,7 +80,7 @@ export function matchWires(project: ProjectData, library: Library, text: string,
   return new Set(
     project.wire_instances
       .filter((w) => signalTypeId === null || w.signal_type_id === signalTypeId)
-      .filter((w) => color === null || (w.color ?? "") === color)
+      .filter((w) => color === null || colorKey(w.color) === colorKey(color))
       .filter((w) => !q || [w.short_id, w.specific_name, w.label, w.color, w.signal_type_id !== null ? typeName.get(w.signal_type_id) : null].some((f) => f?.toLowerCase().includes(q)))
       .map((w) => w.id),
   );
@@ -205,17 +207,22 @@ export function endSides(ax: number, bx: number, chosenA: "L" | "R" | null, chos
   return [chosenA ?? (auto[0] as "L" | "R"), chosenB ?? (auto[1] as "L" | "R")];
 }
 
-/** Leyenda: cada color de los cables dados, con sus tipos de señal y cuántos son (los más usados primero). */
+/**
+ * Leyenda: cada color de los cables dados, con sus tipos de señal y cuántos son
+ * (los más usados primero). "red" y "RED" son el mismo color (`colorKey`), que
+ * se muestra en minúsculas.
+ */
 export function schematicLegend(project: ProjectData, library: Library, links: SchematicLink[]): { color: string; count: number; types: string[] }[] {
   const wire = new Map(project.wire_instances.map((w) => [w.id, w]));
   const typeName = new Map(library.signal_types.map((t) => [t.id, t.name]));
   const byColor = new Map<string, { count: number; types: Set<string> }>();
   for (const l of links) {
-    const entry = byColor.get(l.color ?? "") ?? { count: 0, types: new Set<string>() };
+    const key = colorKey(l.color);
+    const entry = byColor.get(key) ?? { count: 0, types: new Set<string>() };
     entry.count++;
     const t = wire.get(l.wireId)?.signal_type_id;
     if (t != null && typeName.has(t)) entry.types.add(typeName.get(t)!);
-    byColor.set(l.color ?? "", entry);
+    byColor.set(key, entry);
   }
   return [...byColor.entries()].map(([color, e]) => ({ color, count: e.count, types: [...e.types] })).sort((a, b) => b.count - a.count);
 }

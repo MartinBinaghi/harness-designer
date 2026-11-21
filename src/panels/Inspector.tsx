@@ -42,17 +42,33 @@ function TextInput({ value, onChange, placeholder }: { value: string; onChange: 
 }
 
 /**
+ * Ícono de info: la explicación aparece al pasar el mouse. Es el tooltip del
+ * sistema (`title`), que nunca queda cortado por el borde del panel. Un campo
+ * angosto no tiene lugar para explicarse adentro (Martin, 2026-11-21).
+ */
+function Info({ text }: { text: string }) {
+  return (
+    <span className="inspector-info" title={text} aria-label={text} role="img" tabIndex={0}>
+      i
+    </span>
+  );
+}
+
+/**
  * Número: confirma con Enter o al salir del campo (un solo paso de undo), Esc
  * vuelve al valor guardado. `nullable` permite dejarlo vacío (= valor por
  * defecto); si no, un vacío o un valor fuera de rango se descarta. `positive`:
- * tiene que ser mayor que cero (no alcanza con `min = 0`).
+ * tiene que ser mayor que cero (no alcanza con `min = 0`). `placeholder`, solo
+ * algo corto que entre en el campo ("default", un valor deducido); la
+ * explicación va en `info`.
  */
-function NumberInput({ value, onCommit, unit, nullable, placeholder, min = 0, positive = false }: {
+function NumberInput({ value, onCommit, unit, nullable, placeholder, info, min = 0, positive = false }: {
   value: number | null;
   onCommit: (v: number | null) => void;
   unit?: string;
   nullable?: boolean;
   placeholder?: string;
+  info?: string;
   min?: number;
   positive?: boolean;
 }) {
@@ -77,6 +93,7 @@ function NumberInput({ value, onCommit, unit, nullable, placeholder, min = 0, po
         }}
       />
       {unit}
+      {info && <Info text={info} />}
     </span>
   );
 }
@@ -174,18 +191,24 @@ function WireSource({ project, wire, setProject }: { project: ProjectData; wire:
   );
 }
 
-/** Consumo deducido por el núcleo en el splice que alimenta, para mostrar en el campo vacío. */
-function wireLoadHint(project: ProjectData, electrical: ElectricalReport | null, wireId: number): string {
+/** Consumo deducido por el núcleo en el splice que alimenta: el valor, en gris en el campo vacío, y de dónde sale. */
+function wireLoadHint(project: ProjectData, electrical: ElectricalReport | null, wireId: number): { placeholder?: string; info: string } {
+  const what = "What the thing it feeds draws (A): for the voltage drop and the capacity checks.";
   const e = electrical?.wires.find((x) => x.wire_id === wireId);
-  if (e?.load_a == null || e.load_from_splice_id === null) return "what it feeds draws";
+  if (e?.load_a == null || e.load_from_splice_id === null) return { info: what };
   const splice = project.splice_instances.find((s) => s.id === e.load_from_splice_id)?.short_id ?? `SP${e.load_from_splice_id}`;
-  return `${e.load_a.toFixed(1)}: from ${splice}`;
+  const from = e.load_split
+    ? `its share of what ${splice} feeds, split by resistance with the other wires feeding it in parallel`
+    : `what ${splice} feeds, added up`;
+  return { placeholder: e.load_a.toFixed(1), info: `${what} Empty, it's ${e.load_a.toFixed(1)} A: ${from}. A value set here wins.` };
 }
 
-/** Protección que le llega de su circuito, para mostrar en el campo vacío. */
-function wireProtectionHint(electrical: ElectricalReport | null, wireId: number): string {
+/** Protección que le llega de su circuito: el valor, en gris en el campo vacío, y de dónde sale. */
+function wireProtectionHint(electrical: ElectricalReport | null, wireId: number): { placeholder?: string; info: string } {
+  const what = "The PDM channel or fuse that feeds it (A): the wire and its contacts have to stand it.";
   const e = electrical?.wires.find((x) => x.wire_id === wireId);
-  return e?.protection_a != null && e.protection_from_circuit ? `${e.protection_a.toFixed(1)}: from its circuit` : "PDM channel or fuse";
+  if (e?.protection_a == null || !e.protection_from_circuit) return { info: what };
+  return { placeholder: e.protection_a.toFixed(1), info: `${what} Empty, it's ${e.protection_a.toFixed(1)} A: the largest protection of its circuit.` };
 }
 
 /** Por qué no hay capacidad para un cable (`calc/capacity.rs`). */
@@ -487,7 +510,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               </Field>
               {/* Va sobre los termos que llegan al breakout: solo suma al BOM y al costo. */}
               <Field label="Piece length">
-                <NumberInput value={node.adhesive_heatshrink_length_mm} nullable unit="mm" placeholder="for the cost" onCommit={(v) => set({ adhesive_heatshrink_length_mm: v })} />
+                <NumberInput value={node.adhesive_heatshrink_length_mm} nullable unit="mm" info="Length of the adhesive heat-shrink piece over the breakout. It goes over the coverings that reach it, so it only counts for the BOM and the cost." onCommit={(v) => set({ adhesive_heatshrink_length_mm: v })} />
               </Field>
             </>
           )}
@@ -512,7 +535,7 @@ export default function Inspector({ project, setProject, library, selection, onS
           </Field>
           <Field label="Diameter"><SegmentDiameter library={library} segmentId={seg.id} report={report} /></Field>
           <Field label="Twist pitch">
-            <NumberInput value={seg.twist_pitch_mm} nullable min={1} unit="mm" placeholder="project default" onCommit={(v) => set({ twist_pitch_mm: v })} />
+            <NumberInput value={seg.twist_pitch_mm} nullable min={1} unit="mm" placeholder="default" info="Empty: the project's twist pitch, a multiple of the bundle diameter." onCommit={(v) => set({ twist_pitch_mm: v })} />
           </Field>
           <Field label="Covering">
             <Select value={seg.covering_library_part_id} empty="—" options={parts(library.covering_defs)} onChange={(v) => set({ covering_library_part_id: v })} />
@@ -689,16 +712,16 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="To"><EndEditor end={w.end_b} project={project} onChange={(end_b) => set({ end_b })} /></Field>
           <Field label="Length"><WireLength wire={w} report={report} projectRevision={projectRevision} /></Field>
           <Field label="Cut length by hand">
-            <NumberInput value={w.manual_length_mm} nullable unit="mm" placeholder="from the route" onCommit={(v) => set({ manual_length_mm: v })} />
+            <NumberInput value={w.manual_length_mm} nullable unit="mm" placeholder="auto" info="Empty: the cut length from the route. A length set here is the cut length as it is: no margin, and it works even without a route." onCommit={(v) => set({ manual_length_mm: v })} />
           </Field>
           <Field label="Cut margin">
-            <NumberInput value={w.manual_cut_margin_pct} nullable unit="%" placeholder="default" onCommit={(v) => set({ manual_cut_margin_pct: v })} />
+            <NumberInput value={w.manual_cut_margin_pct} nullable unit="%" placeholder="default" info="Empty: the margin of its wire type or, without one, the project's." onCommit={(v) => set({ manual_cut_margin_pct: v })} />
           </Field>
           <Field label="Load">
-            <NumberInput value={w.load_current_a} nullable unit="A" placeholder={wireLoadHint(project, electrical, w.id)} onCommit={(v) => set({ load_current_a: v })} />
+            <NumberInput value={w.load_current_a} nullable unit="A" {...wireLoadHint(project, electrical, w.id)} onCommit={(v) => set({ load_current_a: v })} />
           </Field>
           <Field label="Protection">
-            <NumberInput value={w.protection_current_a} nullable positive unit="A" placeholder={wireProtectionHint(electrical, w.id)} onCommit={(v) => set({ protection_current_a: v })} />
+            <NumberInput value={w.protection_current_a} nullable positive unit="A" {...wireProtectionHint(electrical, w.id)} onCommit={(v) => set({ protection_current_a: v })} />
           </Field>
           <Field label="Source"><WireSource project={project} wire={w} setProject={setProject} /></Field>
           <Field label="Electrical"><WireElectricalInfo project={project} library={library} wireId={w.id} electrical={electrical} /></Field>
