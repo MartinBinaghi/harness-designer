@@ -1,6 +1,6 @@
 // Chequeo de las hojas imprimibles (lista de corte, pinout, etiquetas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { assemblyBranches, colorWord, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
+import { assemblyBranches, colorWord, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
 import type { Library } from "../src/model/library.ts";
 import type { ProjectData } from "../src/model/project.ts";
 import type { PinDestinations } from "../src/model/calc.ts";
@@ -69,15 +69,15 @@ assert.equal(byType[2].from, "SP1");
 // W002 (SP1 → X2) con X2; W003 (SP1 → X3) con X3. W004 (X1 → G1) va con X1, pero está
 // trenzado con W002 y el trenzado va entero al bloque de su primer cable (por largo: W002 → X2).
 const groups = cutListGroups(project, cutListRows(project, library, cuts, [], "length"));
-assert.deepEqual(groups.map((g) => [g.title, g.rows.map((r) => r.id)]), [["X1 · ECU", ["W001"]], ["X2 · MAP", ["W002", "W004"]], ["X3 · TPS", ["W003"]]]);
+assert.deepEqual(groups.map((g) => [g.title, g.rows.map((r) => r.id)]), [["ECU", ["W001"]], ["MAP", ["W002", "W004"]], ["TPS", ["W003"]]]);
 // Por pin del conector de cada bloque: X1 tiene W001 (pin 1) y W004 (pin 2).
 const byPin = cutListGroups({ ...project, twist_groups: [] }, cutListRows({ ...project, twist_groups: [] }, library, cuts, [], "pin"));
 assert.deepEqual(byPin.find((g) => g.connectorId === 1)!.rows.map((r) => [r.id, r.pin]), [["W001", "1"], ["W004", "2"]]);
 // Por tramo entre dos puntos (Martin: "todos los cables de ECU A a Motor"): el principal primero, después
 // los conectores y al final splices y masas. El trenzado W002 + W004 va entero al bloque de su primer cable.
 const pairs = (p: ProjectData) => cutPairGroups(p, cutListRows(p, library, cuts, [], "length")).map((g) => [g.title, g.rows.map((r) => r.id)]);
-assert.deepEqual(pairs(project), [["X1 · ECU ↔ SP1", ["W001"]], ["X2 · MAP ↔ SP1", ["W002", "W004"]], ["X3 · TPS ↔ SP1", ["W003"]]]);
-assert.deepEqual(pairs({ ...project, twist_groups: [] }), [["X1 · ECU ↔ SP1", ["W001"]], ["X1 · ECU ↔ G1 · Chassis", ["W004"]], ["X2 · MAP ↔ SP1", ["W002"]], ["X3 · TPS ↔ SP1", ["W003"]]]);
+assert.deepEqual(pairs(project), [["ECU ↔ SP1", ["W001"]], ["MAP ↔ SP1", ["W002", "W004"]], ["TPS ↔ SP1", ["W003"]]]);
+assert.deepEqual(pairs({ ...project, twist_groups: [] }), [["ECU ↔ SP1", ["W001"]], ["ECU ↔ Chassis", ["W004"]], ["MAP ↔ SP1", ["W002"]], ["TPS ↔ SP1", ["W003"]]]);
 // Por un splice (Martin: el cable se corta de conector a conector y la unión se hace después): la punta en
 // el splice cuenta como lo que dice "Termina en" de la otra punta; con varios, el primero de la lista (el
 // principal): SP1 une X1 con X2 y X3, así que W002 (SP1 → X2) va en "X1 ↔ X2" y W001 (X1 → SP1), en el
@@ -85,7 +85,7 @@ assert.deepEqual(pairs({ ...project, twist_groups: [] }), [["X1 · ECU ↔ SP1",
 // con destinos iría en "X1 ↔ X3".
 assert.deepEqual(
   cutPairGroups({ ...project, twist_groups: [] }, cutListRows({ ...project, twist_groups: [] }, library, cuts, [], "length"), destinationOf).map((g) => [g.title, g.rows.map((r) => r.id)]),
-  [["X1 · ECU ↔ X2 · MAP", ["W002", "W001"]], ["X1 · ECU ↔ G1 · Chassis", ["W004"]], ["X3 · TPS ↔ SP1", ["W003"]]],
+  [["ECU ↔ MAP", ["W002", "W001"]], ["ECU ↔ Chassis", ["W004"]], ["TPS ↔ SP1", ["W003"]]],
 );
 // Splice de tres puntas con todos los destinos (Martin: "x1 ecu - x2 map y x1 ecu - x3 tps").
 {
@@ -93,8 +93,8 @@ assert.deepEqual(
   all.set(31, { cavity_assignment_id: 31, ends: [end("cavity", { cavity: 11 }), end("cavity", { cavity: 21 })], via_splices: [1] } as PinDestinations);
   const p = { ...project, twist_groups: [], wire_instances: project.wire_instances.filter((w) => w.id !== 4) } as ProjectData;
   assert.deepEqual(cutPairGroups(p, cutListRows(p, library, cuts.slice(0, 3), [], "pin"), (id) => all.get(id)).map((g) => [g.title, g.rows.map((r) => r.id).sort()]), [
-    ["X1 · ECU ↔ X2 · MAP", ["W001", "W002"]],
-    ["X1 · ECU ↔ X3 · TPS", ["W003"]],
+    ["ECU ↔ MAP", ["W001", "W002"]],
+    ["ECU ↔ TPS", ["W003"]],
   ]);
 }
 // Suelto en el nodo de un conector (el pedal 2 de Martin): va con ese conector aunque no se conecte. X2 está
@@ -109,8 +109,8 @@ assert.deepEqual(
   } as unknown as ProjectData;
   const lengths = [5, 6, 7].map((wire_id) => ({ wire_id, length_with_twist_mm: 10, margin_pct: 10, twist_min_margin_pct: 2, cut_length_mm: 11 }));
   assert.deepEqual(cutPairGroups(p, cutListRows(p, library, lengths, [], "pin")).map((g) => [g.title, g.rows.map((r) => r.id)]), [
-    ["X1 · ECU ↔ X2 · MAP", ["W006", "W005"]],
-    ["X1 · ECU ↔ loose · node 9", ["W007"]],
+    ["ECU ↔ MAP", ["W006", "W005"]],
+    ["ECU ↔ loose · node 9", ["W007"]],
   ]);
 }
 // El caso de Martin: X1:101 y X1:102 se unen en SP1 y van a X3:T. Los tres cables, en "ECU A ↔ MOTOR".
@@ -131,7 +131,7 @@ assert.deepEqual(
     [3, { cavity_assignment_id: 3, ends: [end("cavity", { cavity: 1 }), end("cavity", { cavity: 2 })], via_splices: [1] }],
   ]) as Map<number, PinDestinations>;
   const lengths = [1, 2, 3].map((wire_id) => ({ wire_id, length_with_twist_mm: 10, margin_pct: 10, twist_min_margin_pct: 2, cut_length_mm: 11 }));
-  assert.deepEqual(cutPairGroups(viaSplice, cutListRows(viaSplice, library, lengths, [], "pin"), (id) => far.get(id)).map((g) => [g.title, g.rows.length]), [["X1 · ECU A ↔ X3 · MOTOR", 3]]);
+  assert.deepEqual(cutPairGroups(viaSplice, cutListRows(viaSplice, library, lengths, [], "pin"), (id) => far.get(id)).map((g) => [g.title, g.rows.length]), [["ECU A ↔ MOTOR", 3]]);
 }
 // Entre dos conectores, en cualquier sentido, al mismo bloque.
 {
@@ -141,7 +141,7 @@ assert.deepEqual(
     wire_instances: [wire(5, 21, "A", end("cavity", { cavity: 31 }), end("cavity", { cavity: 21 })), wire(6, 21, "B", end("cavity", { cavity: 21 }), end("cavity", { cavity: 31 }))],
   } as unknown as ProjectData;
   const lengths = [5, 6].map((wire_id) => ({ wire_id, length_with_twist_mm: 10, margin_pct: 10, twist_min_margin_pct: 2, cut_length_mm: 11 }));
-  assert.deepEqual(cutPairGroups(direct, cutListRows(direct, library, lengths, [], "pin")).map((g) => [g.key, g.title, g.rows.length]), [["c2|c3", "X2 · MAP ↔ X3 · TPS", 2]]);
+  assert.deepEqual(cutPairGroups(direct, cutListRows(direct, library, lengths, [], "pin")).map((g) => [g.key, g.title, g.rows.length]), [["c2|c3", "MAP ↔ TPS", 2]]);
 }
 // Sin nombres: los cables iguales en un renglón con la cantidad. W002 y W004 tendrían el mismo largo
 // pero W002 es de otro tipo; W003 y W005 (iguales) se juntan; un trenzado no se junta con uno suelto.
@@ -159,21 +159,23 @@ assert.deepEqual(
 assert.deepEqual(wireTotals(byType), [{ wireType: "20 AWG", count: 2, meters: 0.275 }, { wireType: "22 AWG M22759/32", count: 2, meters: 0.44 }]);
 
 // Termina en, escrito: cada destino con su nombre, y por qué splices pasa.
-assert.equal(terminatesAt(project, library, destinationOf(11)), "X2:1 · MAP, X3:1 · TPS (via SP1)");
-assert.equal(terminatesAt(project, library, destinationOf(21)), "X1:1 · ECU, X3:1 · TPS (via SP1)");
-assert.equal(terminatesAt(project, library, destinationOf(12)), "G1 · Chassis");
+assert.equal(terminatesAt(project, library, destinationOf(11)), "MAP:1, TPS:1 (via SP1)");
+assert.equal(terminatesAt(project, library, destinationOf(21)), "ECU:1, TPS:1 (via SP1)");
+assert.equal(terminatesAt(project, library, destinationOf(12)), "Chassis");
 assert.equal(terminatesAt(project, library, undefined), "—");
 
 // Pinout con el formato del taller: un renglón por vía; sin cable, "n/c" y la referencia externa.
 assert.deepEqual(pinoutRows(project, library, 1, destinationOf), [
-  { pin: "1", fn: "5V", goesTo: "X2:1 · MAP, X3:1 · TPS (via SP1)" },
-  { pin: "2", fn: "GND", goesTo: "G1 · Chassis" },
+  { pin: "1", fn: "5V", goesTo: "MAP:1, TPS:1 (via SP1)" },
+  { pin: "2", fn: "GND", goesTo: "Chassis" },
   { pin: "3", fn: "n/c", goesTo: "" },
   { pin: "4", fn: "n/c", goesTo: "Dash CAN" },
 ]);
 
 // Etiquetas: arnés en el conector principal, cada conector, cables con etiqueta.
-assert.deepEqual(labelRows(project), [["Harness", "X1", "Engine · MOT-01"], ["Connector", "X1", "ECU"], ["Connector", "X2", "MAP"], ["Connector", "X3", "TPS"], ["Wire", "W001", "5V REF"]]);
+// Impresa: dónde va cada una, sin IDs de conector; el CSV para la impresora, con sus columnas de siempre.
+assert.deepEqual(labelRows(project).map((r) => [r.kind, r.on, r.text]), [["Harness", "ECU", "Engine · MOT-01"], ["Connector", "", "ECU"], ["Connector", "", "MAP"], ["Connector", "", "TPS"], ["Wire", "W001", "5V REF"]]);
+assert.deepEqual(labelCsvRows(project), [["Harness", "X1", "Engine · MOT-01"], ["Connector", "X1", "ECU"], ["Connector", "X2", "MAP"], ["Connector", "X3", "TPS"], ["Wire", "W001", "5V REF"]]);
 assert.equal(toCsv(["a", "b"], [["x, y", 'say "hi"']]), 'a,b\r\n"x, y","say ""hi"""\r\n');
 
 // Color en palabras (hoja en blanco y negro): texto tal cual; un código hex, al nombre más parecido.
@@ -215,9 +217,9 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   const devLib = { ...library, device_defs: [{ part_id: 9, connectors: [{ id: 3, label: "A", connector_def_id: 1, pins: [{ id: 1, cavity_id: "1", name: "OUT11", function: null }] }] }] } as unknown as Library;
   const pdm = { ...project, connector_instances: project.connector_instances.map((c) => (c.id === 2 ? { ...c, name: "PDM30", device_connector_id: 3 } : c)) } as ProjectData;
   assert.equal(pinoutRows(pdm, devLib, 2, destinationOf)[0].fn, "OUT11");
-  assert.equal(terminatesAt(pdm, devLib, destinationOf(11)), "PDM30 · OUT11 (X2:1), X3:1 · TPS (via SP1)");
+  assert.equal(terminatesAt(pdm, devLib, destinationOf(11)), "PDM30 · OUT11 (1), TPS:1 (via SP1)");
   // En la lista de corte, el extremo lleva el nombre del pin.
-  assert.equal(cutListRows(pdm, devLib, cuts, [], "pin").find((r) => r.id === "W002")!.to, "X2:1 OUT11");
+  assert.equal(cutListRows(pdm, devLib, cuts, [], "pin").find((r) => r.id === "W002")!.to, "PDM30:1 OUT11");
 }
 
 // Coberturas: un tramo por segmento, entre sus puntas, con la medida nominal; y lo que va en cada punta.
@@ -231,9 +233,9 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   } as unknown as ProjectData;
   const lib = { ...covLib, connector_defs: [{ part_id: 1, adhesive_heatshrink_length_mm: 40 }], parts: [{ id: 31, part_number: "DR-25-1/4" }, { id: 40, part_number: "T-202" }] } as unknown as Library;
   const cov = coveringRows(p, lib, [{ segment_id: 2, library_part_id: 31, suggested: false, segment_length_mm: 400, legs_mm: 30, overlap_mm: 15, cut_length_mm: 385 }]);
-  assert.deepEqual(cov.map((r) => [r.between, r.size, r.part, r.cutMm]), [["Breakout 9 – X2", '1/4"', "DR-25-1/4", 385]]);
+  assert.deepEqual(cov.map((r) => [r.between, r.size, r.part, r.cutMm]), [["Breakout 9 – MAP", '1/4"', "DR-25-1/4", 385]]);
   // La pieza con adhesivo lleva el largo de su ConnectorDef (varía según el conector).
-  assert.deepEqual(terminationRows(p, lib), [["X2 · MAP", "90° boot", "not chosen"], ["X3 · TPS", "Adhesive heat-shrink", '1/4" · DR-25-1/4 · cut 40 mm'], ["Breakout 9", "T-mold", "T-202"]]);
+  assert.deepEqual(terminationRows(p, lib), [["MAP", "90° boot", "not chosen"], ["TPS", "Adhesive heat-shrink", '1/4" · DR-25-1/4 · cut 40 mm'], ["Breakout 9", "T-mold", "T-202"]]);
 }
 
 // Paginación del pinout (A4 apaisada: 181 mm por hoja, título 9, espacio entre conectores 3,5).
@@ -276,8 +278,8 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   const b = assemblyBranches(tree, { ...library, covering_defs: [] } as Library, []);
   assert.deepEqual(b.map((x) => [x.num, x.nodeId, x.parentNum, x.inLengthMm]), [[0, 1, null, 0], [1, 5, 0, 1000], [2, 6, 1, 290]]);
   assert.deepEqual(b[0].outlets.map((o) => [o.branch, o.lengthMm]), [[1, 1000]]);
-  assert.deepEqual(b[1].outlets.map((o) => [o.id, o.name, o.branch]), [["X2", "MAP", null], ["", "", 2]]);
-  assert.deepEqual(b[2].outlets.map((o) => o.id), ["G1", "X3"]); // G1 (y 7) arriba de X3 (y 10)
+  assert.deepEqual(b[1].outlets.map((o) => [o.name, o.branch]), [["MAP", null], ["", 2]]);
+  assert.deepEqual(b[2].outlets.map((o) => o.name), ["Chassis", "TPS"]); // la masa (y 7) arriba de TPS (y 10)
 }
 
 // Lados del breakout como en el diagrama (arnés de Martin, nodo 3): ECU A llega por la izquierda;

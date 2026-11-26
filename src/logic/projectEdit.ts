@@ -8,6 +8,7 @@ import type { CableInstance, CavityAssignment, ConnectorInstance, Node, ProjectD
 import { devicePinName, type Library } from "../model/library.ts";
 import type { GaugeFacts } from "../model/calc";
 import { nodeLabel } from "./nodeLabels.ts";
+import { componentName, connectorName, groundName, hasName, pinName, spliceName } from "./names.ts";
 import { BLOCK_SIZE, POINT_SIZE, ROW_HEIGHT, isBlock, rootNodeId } from "./diagramLayout.ts";
 
 export function nextId(ids: number[]): number {
@@ -156,8 +157,8 @@ export function splitSegment(project: ProjectData, segmentId: number, position: 
 }
 
 export function deleteSegment(project: ProjectData, segmentId: number): ProjectData | string {
-  const onIt = [...project.splice_instances, ...project.component_instances].filter((x) => x.segment_id === segmentId);
-  if (onIt.length > 0) return `Segment has ${onIt.map((x) => x.short_id).join(", ")} on it — move or delete ${onIt.length === 1 ? "it" : "them"} first.`;
+  const onIt = [...project.splice_instances.filter((x) => x.segment_id === segmentId).map(spliceName), ...project.component_instances.filter((x) => x.segment_id === segmentId).map(componentName)];
+  if (onIt.length > 0) return `Segment has ${onIt.join(", ")} on it — move or delete ${onIt.length === 1 ? "it" : "them"} first.`;
   return {
     ...project,
     nodes: project.nodes.map((n) => ({ ...n, termination_segment_ids: n.termination_segment_ids.filter((id) => id !== segmentId) })),
@@ -246,16 +247,17 @@ function subtree(project: ProjectData, start: number, blocked: number): Set<numb
 /** Borra un nodo vacío (y sus segmentos). Si tiene algo ubicado, no lo borra: se pierde información. */
 export function deleteNode(project: ProjectData, nodeId: number): ProjectData | string {
   const there = [
-    ...project.connector_instances.filter((c) => c.node_id === nodeId).map((c) => c.short_id),
-    ...project.ground_points.filter((g) => g.node_id === nodeId).map((g) => g.short_id),
-    ...project.splice_instances.filter((s) => s.node_id === nodeId).map((s) => s.short_id),
-    ...project.component_instances.filter((c) => c.node_id === nodeId).map((c) => c.short_id),
+    ...project.connector_instances.filter((c) => c.node_id === nodeId).map(connectorName),
+    ...project.ground_points.filter((g) => g.node_id === nodeId).map(groundName),
+    ...project.splice_instances.filter((s) => s.node_id === nodeId).map(spliceName),
+    ...project.component_instances.filter((c) => c.node_id === nodeId).map(componentName),
     ...project.wire_instances.filter((w) => [w.end_a, w.end_b].some((e) => e.kind === "loose" && e.node_id === nodeId)).map((w) => `${w.short_id} (loose end)`),
   ];
   if (there.length > 0) return `Node has ${there.join(", ")} — delete or move ${there.length === 1 ? "it" : "them"} first (Connectors / Splices).`;
   const segIds = new Set(project.segments.filter((s) => s.node_a_id === nodeId || s.node_b_id === nodeId).map((s) => s.id));
-  const blocked = [...project.splice_instances, ...project.component_instances].filter((x) => x.segment_id !== null && segIds.has(x.segment_id));
-  if (blocked.length > 0) return `A segment of this node has ${blocked.map((x) => x.short_id).join(", ")} on it — move ${blocked.length === 1 ? "it" : "them"} first.`;
+  const onSegments = (x: { segment_id: number | null }) => x.segment_id !== null && segIds.has(x.segment_id);
+  const blocked = [...project.splice_instances.filter(onSegments).map(spliceName), ...project.component_instances.filter(onSegments).map(componentName)];
+  if (blocked.length > 0) return `A segment of this node has ${blocked.join(", ")} on it — move ${blocked.length === 1 ? "it" : "them"} first.`;
   return {
     ...project,
     nodes: project.nodes
@@ -403,18 +405,19 @@ export function wireCategoryPatch(library: Library, wire: WireInstance, signalTy
   return { signal_type_id: signalTypeId, ...(keepManualColor || !suggested ? {} : { color: suggested }) };
 }
 
-// Etiquetas de los extremos de un cable ("X4:2", "SP1", "G1", "R1"): tablas, diagrama y hojas impresas.
+// Etiquetas de los extremos de un cable, por nombre ("Motor:EE", "SP: 12V+ INJ",
+// "GND"; logic/names.ts): tablas, diagrama y hojas impresas.
 export function cavityOptions(project: ProjectData): { value: number; label: string }[] {
-  return project.connector_instances.flatMap((c) => c.cavities.map((cav) => ({ value: cav.id, label: `${c.short_id}:${cav.cavity_id}` })));
+  return project.connector_instances.flatMap((c) => c.cavities.map((cav) => ({ value: cav.id, label: pinName(c, cav.cavity_id) })));
 }
 export function spliceOptions(project: ProjectData): { value: number; label: string }[] {
-  return project.splice_instances.map((s) => ({ value: s.id, label: s.short_id }));
+  return project.splice_instances.map((s) => ({ value: s.id, label: spliceName(s) }));
 }
 export function groundOptions(project: ProjectData): { value: number; label: string }[] {
-  return project.ground_points.map((g) => ({ value: g.id, label: g.short_id }));
+  return project.ground_points.map((g) => ({ value: g.id, label: groundName(g) }));
 }
 export function componentOptions(project: ProjectData): { value: number; label: string }[] {
-  return project.component_instances.map((c) => ({ value: c.id, label: c.short_id }));
+  return project.component_instances.map((c) => ({ value: c.id, label: componentName(c) }));
 }
 
 /** Human-readable label for one wire end, for both display and search. */
@@ -462,41 +465,56 @@ const cavityEnd = (id: number): WireEnd => ({ ...BLANK_END, cavity_assignment_id
  * vía, el nombre del pin en conectores de dispositivo ("PDM30 OUT11"), splices,
  * masas y componentes. Sirve para el autocompletado y para interpretar el texto.
  */
-export type EndChoice = { label: string; end: WireEnd; hidden?: boolean };
+export type EndChoice = {
+  label: string;
+  end: WireEnd;
+  hidden?: boolean;
+  /** El ID de lo que nombra (X14, SP3): solo para distinguir dos con el mismo nombre. */
+  id?: string;
+};
 
 /**
- * Lo que se puede escribir en "Goes to". Con nombre, la lista ofrece "X1 · ECU:7"
- * y "G1 · GND" (se busca por el nombre); "X1:7", "ECU:7" y "G1" se aceptan igual
- * pero no se repiten en la lista (`hidden`).
+ * Lo que se puede escribir en "Goes to". La lista ofrece los destinos por su
+ * nombre ("Motor:EE", "SP: 12V+ INJ", "GND"; logic/names.ts); por el ID ("X1:EE",
+ * "SP3", "G1") se encuentran y se aceptan igual, pero no se muestran (`hidden`).
  */
 export function endChoices(project: ProjectData, library: Library): EndChoice[] {
   const out: EndChoice[] = [];
   for (const c of project.connector_instances) {
     const pins = c.cavities.map((cav) => devicePinName(library, c.device_connector_id, cav.cavity_id));
+    const named = hasName(c);
     c.cavities.forEach((cav, i) => {
-      out.push({ label: `${c.short_id}:${cav.cavity_id}`, end: cavityEnd(cav.id), hidden: !!c.name });
-      if (c.name) out.push({ label: `${c.short_id} · ${c.name}:${cav.cavity_id}`, end: cavityEnd(cav.id) }, { label: `${c.name}:${cav.cavity_id}`, end: cavityEnd(cav.id), hidden: true });
+      out.push({ label: pinName(c, cav.cavity_id), end: cavityEnd(cav.id), id: c.short_id });
+      if (named) out.push({ label: `${c.short_id}:${cav.cavity_id}`, end: cavityEnd(cav.id), hidden: true });
       const pin = pins[i];
       // Un nombre en dos vías (pines en paralelo) lleva la vía: "PDM30 OUT1 (A10)".
       const repeated = pins.filter((p) => p === pin).length > 1;
-      if (pin) out.push({ label: `${c.name || c.short_id} ${pin}${repeated ? ` (${cav.cavity_id})` : ""}`, end: cavityEnd(cav.id) });
+      if (pin) out.push({ label: `${connectorName(c)} ${pin}${repeated ? ` (${cav.cavity_id})` : ""}`, end: cavityEnd(cav.id), id: c.short_id });
     });
   }
-  // Splices y masas también con su nombre: con muchos, nadie se acuerda cuál es SP7.
   for (const s of project.splice_instances) {
     const end: WireEnd = { ...BLANK_END, kind: "splice", cavity_assignment_id: null, splice_id: s.id };
-    out.push({ label: s.short_id, end, hidden: !!s.name });
-    if (s.name) out.push({ label: `${s.short_id} · ${s.name}`, end });
+    out.push({ label: spliceName(s), end, id: s.short_id });
+    if (hasName(s)) out.push({ label: s.short_id, end, hidden: true }, { label: s.name.trim(), end, hidden: true });
   }
   for (const g of project.ground_points) {
     const end: WireEnd = { ...BLANK_END, kind: "ground", cavity_assignment_id: null, ground_point_id: g.id };
-    out.push({ label: g.short_id, end, hidden: !!g.name });
-    if (g.name) out.push({ label: `${g.short_id} · ${g.name}`, end });
+    out.push({ label: groundName(g), end, id: g.short_id });
+    if (hasName(g)) out.push({ label: g.short_id, end, hidden: true });
   }
-  for (const k of project.component_instances) out.push({ label: k.short_id, end: { ...BLANK_END, kind: "component", cavity_assignment_id: null, component_instance_id: k.id } });
+  for (const k of project.component_instances) {
+    const end: WireEnd = { ...BLANK_END, kind: "component", cavity_assignment_id: null, component_instance_id: k.id };
+    out.push({ label: componentName(k), end, id: k.short_id });
+    if (hasName(k)) out.push({ label: k.short_id, end, hidden: true });
+  }
   // Suelto en un nodo (el cable llega hasta ahí y no se conecta): se busca escribiendo "loose".
   for (const n of project.nodes) out.push({ label: looseLabel(project, n), end: { ...BLANK_END, kind: "loose", cavity_assignment_id: null, node_id: n.id } });
-  return out;
+  // Dos con el mismo nombre (Checks lo avisa): en la lista llevan su ID, "Coil:1 (X14)",
+  // para poder elegir el que es; si no, los dos iban al primero. Solo entre cosas
+  // distintas: las vías "a6" y "A6" de un mismo conector no se confunden.
+  const ids = new Map<string, Set<string>>();
+  for (const c of out) if (!c.hidden && c.id) ids.set(c.label.toLowerCase(), (ids.get(c.label.toLowerCase()) ?? new Set()).add(c.id));
+  return out.map((c) => (!c.hidden && c.id && (ids.get(c.label.toLowerCase())?.size ?? 0) > 1 ? { ...c, label: `${c.label} (${c.id})` } : c));
 }
 
 /**
@@ -522,20 +540,24 @@ export function searchEnds(choices: EndChoice[], text: string, limit = 50): stri
 }
 
 /**
- * El extremo que corresponde a un texto de "Goes to", o null si no existe. El
- * conector, splice o nombre de pin no distinguen mayúsculas; la vía sí ("N" y
- * "n" son pines distintos en un Amphenol).
+ * El extremo que corresponde a un texto de "Goes to", o null si no existe (o si
+ * es un nombre repetido sin su ID). El conector, splice o nombre de pin no
+ * distinguen mayúsculas; la vía sí ("N" y "n" son pines distintos en un
+ * Amphenol). Lo que se ve en la lista gana sobre las otras formas de escribirlo
+ * (un splice "GND" no le gana a la masa "GND").
  */
 export function parseEnd(project: ProjectData, library: Library, text: string): WireEnd | null {
   const t = text.trim();
   if (!t) return null;
-  const choices = endChoices(project, library);
+  const all = endChoices(project, library);
+  const choices = [...all.filter((c) => !c.hidden), ...all.filter((c) => c.hidden)];
   const exact = choices.find((c) => c.label === t);
   if (exact) return exact.end;
   const [head, ...rest] = t.split(":");
   const tail = rest.join(":");
   const loose = choices.find((c) => {
-    if (!c.label.includes(":") || rest.length === 0) return c.label.toLowerCase() === t.toLowerCase();
+    // Solo la vía de un conector distingue mayúsculas: "SP: 12V+ INJ" también lleva ":".
+    if (c.end.kind !== "cavity" || !c.label.includes(":") || rest.length === 0) return c.label.toLowerCase() === t.toLowerCase();
     const [ch, ...cr] = c.label.split(":");
     return ch.toLowerCase() === head.toLowerCase() && cr.join(":") === tail;
   });
@@ -771,7 +793,7 @@ export function duplicateWireToNextPin(project: ProjectData, wireId: number, cav
   const from = connector.cavities.findIndex((cav) => cav.id === cavityId);
   const used = new Set(project.wire_instances.flatMap((w) => [w.end_a, w.end_b]).filter((e) => e.kind === "cavity").map((e) => e.cavity_assignment_id));
   const next = connector.cavities.slice(from + 1).find((cav) => !used.has(cav.id));
-  if (!next) return `No free pin after ${connector.cavities[from].cavity_id} in ${connector.short_id}.`;
+  if (!next) return `No free pin after ${connector.cavities[from].cavity_id} in ${connectorName(connector)}.`;
   const id = nextId(project.wire_instances.map((w) => w.id));
   const copy: WireInstance = {
     ...wire,

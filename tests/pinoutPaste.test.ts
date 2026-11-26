@@ -48,7 +48,7 @@ assert.equal(preview[1].wireTypeId, 11); // por el calibre (uno solo de 20 AWG)
 assert.equal(preview[2].wireTypeId, 10); // por el número de parte
 assert.equal(preview[3].existing, 1);
 assert.deepEqual(preview[0].problems, []); // el encabezado no avisa nada
-assert.deepEqual(previewPinoutPaste(project, library, x3, [["EE", "x", "X9:1"]], ["cavity", "function", "goesTo"])[0].problems, ['"X9:1" isn\'t a pin, splice or ground of this project']);
+assert.deepEqual(previewPinoutPaste(project, library, x3, [["EE", "x", "X9:1"]], ["cavity", "function", "goesTo"])[0].problems, ['"X9:1" isn\'t a pin, splice or ground of this project, or two have that name']);
 assert.equal(matchWireType(library, "22 awg · m22759/32"), 10);
 assert.equal(matchWireType(library, "18 AWG"), null);
 

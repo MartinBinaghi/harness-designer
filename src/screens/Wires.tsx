@@ -8,6 +8,7 @@ import { BLANK_END, deleteWire, endChoices, endLabel, newWire, parseEnd, setWire
 import { GoesToInput } from "../components/GoesToInput";
 import { OptionalNumberInput } from "../components/OptionalNumberInput";
 import { formatVolts } from "../logic/electrical";
+import { connectorName, endId, spliceName } from "../logic/names";
 
 /** A cavity end's parent connector, if any — used by the connector filter. */
 function cavityConnectorShortId(project: ProjectData, cavityAssignmentId: number | null): string | null {
@@ -72,7 +73,10 @@ export default function Wires({ project, setProject, library, selection, onSelec
 
   const gauges = Array.from(new Set(library.wire_defs.map((wd) => wd.gauge))).sort();
   const electricalOf = new Map((electrical?.wires ?? []).map((e) => [e.wire_id, e]));
-  const spliceId = (id: number) => project.splice_instances.find((s) => s.id === id)?.short_id ?? `SP${id}`;
+  const spliceId = (id: number) => {
+    const s = project.splice_instances.find((x) => x.id === id);
+    return s ? spliceName(s) : `SP${id}`;
+  };
 
   /**
    * Lo deducido por el núcleo (la suma en un splice, la protección del circuito):
@@ -101,6 +105,9 @@ export default function Wires({ project, setProject, library, selection, onSelec
         wire.color ?? "",
         endLabel(project, wire.end_a),
         endLabel(project, wire.end_b),
+        // Por el ID también se encuentra, aunque no se muestre (logic/names.ts).
+        endId(project, wire.end_a),
+        endId(project, wire.end_b),
       ]
         .join(" ")
         .toLowerCase();
@@ -122,7 +129,7 @@ export default function Wires({ project, setProject, library, selection, onSelec
         initial={label}
         onCommit={(text) => {
           const end = text ? parseEnd(project!, library, text) : BLANK_END;
-          if (!end) return setNotice(`"${text}" isn't a pin, splice, ground or component of this project.`);
+          if (!end) return setNotice(`"${text}" isn't a pin, splice, ground or component of this project (if two have that name, pick one from the list).`);
           setNotice("");
           update(wire.id, { [side]: end });
         }}
@@ -136,7 +143,9 @@ export default function Wires({ project, setProject, library, selection, onSelec
         <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search id, name, color, endpoint…" style={{ width: "16em" }} />
         <select value={connectorFilter} onChange={(e) => setConnectorFilter(e.currentTarget.value)}>
           <option value="">All connectors</option>
-          {project.connector_instances.map((c) => <option key={c.id} value={c.short_id}>{c.short_id}</option>)}
+          {[...project.connector_instances]
+            .sort((a, b) => connectorName(a).localeCompare(connectorName(b), undefined, { numeric: true }))
+            .map((c) => <option key={c.id} value={c.short_id}>{connectorName(c)}</option>)}
         </select>
         <select value={gaugeFilter} onChange={(e) => setGaugeFilter(e.currentTarget.value)}>
           <option value="">All gauges</option>

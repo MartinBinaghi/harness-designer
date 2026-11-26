@@ -182,7 +182,7 @@ console.log("project edit: ok");
       { id: 1, short_id: "X4", name: "Fuel pump", device_connector_id: null, cavities: [{ id: 41, cavity_id: "1" }, { id: 42, cavity_id: "2" }] },
       { id: 2, short_id: "X9", name: "PDM30", device_connector_id: 3, cavities: [{ id: 91, cavity_id: "A6" }, { id: 92, cavity_id: "a6" }] },
     ],
-    ground_points: [{ id: 1, short_id: "G1" }],
+    ground_points: [{ id: 1, short_id: "G1", name: "" }],
     splice_instances: [{ id: 7, short_id: "SP7", name: "Coils pin 2" }],
     wire_instances: [],
     cable_instances: [],
@@ -194,23 +194,45 @@ console.log("project edit: ok");
   assert.equal(parseEnd(proj, lib, "x9:a6")?.cavity_assignment_id, 92); // la vía distingue mayúsculas
   assert.equal(parseEnd(proj, lib, "pdm30 out11")?.cavity_assignment_id, 91); // por nombre de pin del dispositivo
   assert.equal(parseEnd(proj, lib, "g1")?.ground_point_id, 1);
-  assert.equal(parseEnd(proj, lib, "SP7 · Coils pin 2")?.splice_id, 7); // splice elegido por su nombre
+  assert.equal(parseEnd(proj, lib, "SP: Coils pin 2")?.splice_id, 7); // splice elegido por su nombre
+  assert.equal(parseEnd(proj, lib, "coils pin 2")?.splice_id, 7); // o solo por el nombre
   assert.equal(parseEnd(proj, lib, "sp7")?.splice_id, 7);
   assert.equal(parseEnd(proj, lib, "X9:B1"), null);
-  // Por nombre del conector: la lista ofrece "X4 · Fuel pump:2" y no repite "X4:2", que se sigue aceptando.
+  // Por nombre (Martin, 2026-11-26): la lista ofrece "Fuel pump:2", sin el ID; "X4:2" se sigue aceptando.
   const offered = endChoices(proj, lib).filter((c) => !c.hidden).map((c) => c.label);
-  assert.ok(offered.includes("X4 · Fuel pump:2") && !offered.includes("X4:2"));
-  assert.ok(offered.includes("SP7 · Coils pin 2") && !offered.includes("SP7") && offered.includes("G1"));
-  assert.equal(parseEnd(proj, lib, "x4 · fuel pump:2")?.cavity_assignment_id, 42);
+  assert.ok(offered.includes("Fuel pump:2") && !offered.includes("X4:2"));
+  assert.ok(offered.includes("SP: Coils pin 2") && !offered.includes("SP7") && offered.includes("G1")); // G1 no tiene nombre
+  assert.equal(parseEnd(proj, lib, "fuel pump:2")?.cavity_assignment_id, 42);
   assert.equal(parseEnd(proj, lib, "X4:2")?.cavity_assignment_id, 42);
   // Búsqueda de "Goes to" (Martin: "X3:r" y "motor:r" no encontraban nada en la lista de WebView2).
   const { searchEnds } = await import("../src/logic/projectEdit.ts");
   const all = endChoices(proj, lib);
-  assert.deepEqual(searchEnds(all, "X4:2"), ["X4 · Fuel pump:2"]); // por el código, que no se muestra
-  assert.deepEqual(searchEnds(all, "pump:2"), ["X4 · Fuel pump:2"]); // por el nombre, en cualquier parte
+  assert.deepEqual(searchEnds(all, "X4:2"), ["Fuel pump:2"]); // por el ID, que no se muestra
+  assert.deepEqual(searchEnds(all, "pump:2"), ["Fuel pump:2"]); // por el nombre, en cualquier parte
   assert.equal(parseEnd(proj, lib, "fuel pump:2")?.cavity_assignment_id, 42); // y se acepta escrito así
-  assert.deepEqual(searchEnds(all, "X9:a6").slice(0, 2), ["X9 · PDM30:a6", "X9 · PDM30:A6"]); // la vía con la misma mayúscula primero
-  assert.deepEqual(searchEnds(all, "coils"), ["SP7 · Coils pin 2"]);
+  assert.deepEqual(searchEnds(all, "X9:a6").slice(0, 2), ["PDM30:a6", "PDM30:A6"]); // la vía con la misma mayúscula primero
+  assert.deepEqual(searchEnds(all, "coils"), ["SP: Coils pin 2"]);
+  assert.deepEqual(searchEnds(all, "sp7"), ["SP: Coils pin 2"]); // por el ID del splice
+  assert.equal(parseEnd(proj, lib, "sp: coils pin 2")?.splice_id, 7); // sin importar mayúsculas, aunque lleve ":"
+  {
+    // Un splice y una masa con el mismo nombre: lo que se ve en la lista (la masa) gana.
+    const clash = { ...proj, ground_points: [{ id: 1, short_id: "G1", name: "GND" }], splice_instances: [{ id: 7, short_id: "SP7", name: "GND" }] } as unknown as ProjectData;
+    assert.equal(parseEnd(clash, lib, "GND")?.ground_point_id, 1);
+    assert.equal(parseEnd(clash, lib, "gnd")?.ground_point_id, 1);
+    assert.equal(parseEnd(clash, lib, "SP: GND")?.splice_id, 7);
+    // Dos conectores con el mismo nombre: en la lista llevan su ID y cada uno va al suyo.
+    const twins = {
+      ...proj,
+      connector_instances: [
+        { id: 1, short_id: "X4", name: "Coil", device_connector_id: null, cavities: [{ id: 41, cavity_id: "1" }] },
+        { id: 3, short_id: "X5", name: "coil", device_connector_id: null, cavities: [{ id: 51, cavity_id: "1" }] },
+      ],
+    } as unknown as ProjectData;
+    assert.deepEqual(searchEnds(endChoices(twins, lib), "coil:1"), ["coil:1 (X5)", "Coil:1 (X4)"]); // el de las mismas mayúsculas primero
+    assert.equal(parseEnd(twins, lib, "coil:1 (X5)")?.cavity_assignment_id, 51);
+    assert.equal(parseEnd(twins, lib, "Coil:1"), null); // sin el ID no se sabe cuál
+    assert.equal(parseEnd(twins, lib, "X5:1")?.cavity_assignment_id, 51);
+  }
   assert.deepEqual(searchEnds(all, "  "), []);
   // Pines en paralelo (mismo nombre en dos vías): "Goes to" lleva la vía para saber a cuál va.
   const par = { ...lib, device_defs: [{ part_id: 9, connectors: [{ id: 3, pins: [{ id: 1, cavity_id: "A6", name: "OUT1" }, { id: 2, cavity_id: "a6", name: "OUT1" }] }] }] } as unknown as Library;

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ReactFlow, Background, BackgroundVariant, Controls, applyNodeChanges, type Node as FlowNode, type Edge, type NodeChange, type ReactFlowInstance, type FinalConnectionState } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { infoFor } from "../../logic/nodeLabels";
+import { connectorName } from "../../logic/names";
 import { constrainDrag, pxPerMm, rootedTree, scaledCenters } from "../../logic/diagramScale";
 import { BLOCK_SIZE, POINT_SIZE, autoLayout, isBlock, rootNodeId } from "../../logic/diagramLayout";
 import { addBranch, assignConnector, connectNodes, deleteNode, deleteSegment, newNode, setSegmentLength, splitSegment } from "../../logic/projectEdit";
@@ -326,7 +327,7 @@ export default function Diagram({ project, setProject, library, findings, select
             disabled={!mainConnector}
             onChange={(e) => setShowDistances(e.currentTarget.checked)}
           />{" "}
-          Distance from {mainConnector?.short_id ?? "main connector"}
+          Distance from {mainConnector ? connectorName(mainConnector) : "main connector"}
         </label>
         <label title="Draw every segment proportional to its length. Dragging a node turns it around the node it hangs from, keeping the length.">
           <input

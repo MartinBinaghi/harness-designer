@@ -10,6 +10,7 @@ import { ConnectorViews } from "../components/ConnectorViews";
 import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
 import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS, nodeLabel } from "../logic/nodeLabels";
 import { formatAmps, formatVolts } from "../logic/electrical";
+import { componentName, connectorName, groundName, spliceName } from "../logic/names";
 
 type Placed = Pick<SpliceInstance, "node_id" | "segment_id" | "offset_from_end_mm" | "offset_from_node_id">;
 
@@ -196,7 +197,8 @@ function wireLoadHint(project: ProjectData, electrical: ElectricalReport | null,
   const what = "What the thing it feeds draws (A): for the voltage drop and the capacity checks.";
   const e = electrical?.wires.find((x) => x.wire_id === wireId);
   if (e?.load_a == null || e.load_from_splice_id === null) return { info: what };
-  const splice = project.splice_instances.find((s) => s.id === e.load_from_splice_id)?.short_id ?? `SP${e.load_from_splice_id}`;
+  const found = project.splice_instances.find((s) => s.id === e.load_from_splice_id);
+  const splice = found ? spliceName(found) : `SP${e.load_from_splice_id}`;
   const from = e.load_split
     ? `its share of what ${splice} feeds, split by resistance with the other wires feeding it in parallel`
     : `what ${splice} feeds, added up`;
@@ -385,7 +387,7 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Select
             value={p.main_connector_instance_id}
             empty="—"
-            options={project.connector_instances.map((c) => ({ value: c.id, label: c.name ? `${c.short_id} · ${c.name}` : c.short_id }))}
+            options={project.connector_instances.map((c) => ({ value: c.id, label: connectorName(c) }))}
             onChange={(v) => set({ main_connector_instance_id: v })}
           />
         </Field>
@@ -443,7 +445,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               <Field label="Ground point">
                 {ground ? (
                   <button className="link-button" onClick={() => onSelect({ kind: "ground", id: ground.id })}>
-                    Edit {ground.short_id}{ground.name ? ` · ${ground.name}` : ""} (ring lug, name)
+                    Edit {groundName(ground)} (ring lug, name)
                   </button>
                 ) : (
                   <button
@@ -559,7 +561,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     if (c) {
       const set = (patch: Partial<ConnectorInstance>) => setProject(patchItem(project, "connector_instances", c.id, patch));
       const isBoot = c.termination === "boot_straight" || c.termination === "boot_90";
-      title = c.short_id || "Connector";
+      title = connectorName(c) || "Connector";
       fields = (
         <>
           <ConnectorViews library={library} partId={c.library_part_id} used={usedCavities(project, c)} />
@@ -614,7 +616,7 @@ export default function Inspector({ project, setProject, library, selection, onS
       const set = (patch: Partial<typeof g>) => setProject(patchItem(project, "ground_points", g.id, patch));
       // Los terminales (ojales, AMP 6.3…) se cargan como conectores de una sola cavidad (plan 4.1).
       const terminals = library.connector_defs.filter((d) => d.cavities.length === 1);
-      title = g.short_id || "Ground";
+      title = groundName(g) || "Ground";
       fields = (
         <>
           <Field label="ID"><TextInput value={g.short_id} onChange={(v) => set({ short_id: v })} placeholder="G1" /></Field>
@@ -633,7 +635,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     const s = project.splice_instances.find((x) => x.id === selection.id);
     if (s) {
       const set = (patch: Partial<SpliceInstance>) => setProject(patchItem(project, "splice_instances", s.id, patch));
-      title = s.short_id || "Splice";
+      title = spliceName(s) || "Splice";
       fields = (
         <>
           <Field label="ID"><TextInput value={s.short_id} onChange={(v) => set({ short_id: v })} placeholder="SP1" /></Field>
@@ -647,7 +649,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     const c = project.component_instances.find((x) => x.id === selection.id);
     if (c) {
       const set = (patch: Partial<ComponentInstance>) => setProject(patchItem(project, "component_instances", c.id, patch));
-      title = c.short_id || "Component";
+      title = componentName(c) || "Component";
       fields = (
         <>
           <Field label="ID"><TextInput value={c.short_id} onChange={(v) => set({ short_id: v })} placeholder="R1" /></Field>

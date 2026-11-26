@@ -119,7 +119,7 @@ pub(super) fn check_contact_current(data: &ProjectData, library: &Library) -> Ve
             .iter()
             .find(|cav| cav.id == c.cavity_assignment_id)
             .map_or("?", |cav| cav.cavity_id.as_str());
-        let where_ = format!("{}:{pin}", connector.short_id);
+        let where_ = connector.pin_label(pin);
         let contact = part_number(library, contact);
         let target = FindingTarget::Connector { id: connector.id };
         if let Some(load) = c.load_a.filter(|&a| a > max + EPS) {
@@ -165,7 +165,7 @@ pub(super) fn check_splice_currents(data: &ProjectData, library: &Library) -> Ve
         data.splice_instances
             .iter()
             .find(|s| s.id == id)
-            .map_or_else(|| format!("SP#{id}"), |s| s.short_id.clone())
+            .map_or_else(|| format!("SP#{id}"), |s| s.label())
     };
     let wire_name = |id: i64| {
         data.wire_instances
@@ -212,7 +212,8 @@ pub(super) fn check_splice_currents(data: &ProjectData, library: &Library) -> Ve
                     format!("{in_a:.1} A come in but {out_a:.1} A go out: the currents don't add up"),
                 ),
             };
-            warning(format!("{}: {text}", splice_name(splice_id)))
+            // " — " y no ":": el nombre de un splice ya lleva "SP: ".
+            warning(format!("{} — {text}", splice_name(splice_id)))
                 .at(FindingTarget::Splice { id: splice_id })
         })
         .collect()
@@ -250,8 +251,8 @@ pub(super) fn check_pin_currents(data: &ProjectData, library: &Library) -> Vec<F
             };
             Some(
                 warning(format!(
-                    "{}:{pin}: {} {verb} the current into this pin, where it goes on through its other wires, but {it} no load: set it by hand (what this pin's device draws plus what goes on), or the voltage drop stops here",
-                    connector.short_id,
+                    "{}: {} {verb} the current into this pin, where it goes on through its other wires, but {it} no load: set it by hand (what this pin's device draws plus what goes on), or the voltage drop stops here",
+                    connector.pin_label(pin),
                     wires.join(", ")
                 ))
                 .at(FindingTarget::Connector { id: connector.id }),
@@ -558,8 +559,12 @@ mod tests {
         assert_eq!(found[0].target, Some(FindingTarget::Splice { id: 1 }));
         assert_eq!(
             found[0].message,
-            "SP1: 5.0 A come in but 2.0 A go out: the currents don't add up"
+            "SP1 — 5.0 A come in but 2.0 A go out: the currents don't add up"
         );
+        data.splice_instances[0].name = "12V+ INJ".into();
+        assert!(check_splice_currents(&data, &library)[0]
+            .message
+            .starts_with("SP: 12V+ INJ — 5.0 A come in"));
     }
 
     #[test]
@@ -571,13 +576,13 @@ mod tests {
         assert_eq!(found[0].target, Some(FindingTarget::Splice { id: 1 }));
         assert_eq!(
             found[0].message,
-            "SP1: W002 goes out of it without a load: set what each one feeds draws (the wire feeding the splice then takes the sum)"
+            "SP1 — W002 goes out of it without a load: set what each one feeds draws (the wire feeding the splice then takes the sum)"
         );
         data.connector_instances[0].cavities[0].is_source = false;
         let found = check_splice_currents(&data, &library);
         assert!(
             found[0].message.starts_with(
-                "SP1: it has loads set, but no pin of its circuit is marked as the source"
+                "SP1 — it has loads set, but no pin of its circuit is marked as the source"
             ),
             "{}",
             found[0].message
@@ -603,7 +608,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("X2:1: W001 brings the current into this pin"),
+                .starts_with("B:1: W001 brings the current into this pin"),
             "{}",
             found[0].message
         );
@@ -737,7 +742,7 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}"); // X1:1 y X2:1, protegidos a 10 A
         assert!(
             found[0].message.starts_with(
-                "X1:1: fed through a 10.0 A protection, but its contact 0462-201-20141 takes 7.5 A"
+                "A:1: fed through a 10.0 A protection, but its contact 0462-201-20141 takes 7.5 A"
             ),
             "{}",
             found[0].message

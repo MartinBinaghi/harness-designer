@@ -344,16 +344,26 @@ fn loads(
             let shares: Vec<f64> = if let [_] = missing[..] {
                 vec![rest]
             } else {
-                // Corriente en paralelo: cada uno lleva en proporción a 1/R.
-                let Some(conductance) = missing
+                // Corriente en paralelo: cada uno lleva en proporción a 1/R. Un
+                // cable de largo 0 (el splice en el nodo de su conector) no
+                // tiene resistencia: los que están así se reparten todo en
+                // partes iguales.
+                let Some(r) = missing
                     .iter()
-                    .map(|w| resistance.get(w).filter(|&&r| r > 0.0).map(|r| 1.0 / r))
+                    .map(|w| resistance.get(w).copied())
                     .collect::<Option<Vec<f64>>>()
                 else {
                     continue;
                 };
-                let total: f64 = conductance.iter().sum();
-                conductance.iter().map(|g| rest * g / total).collect()
+                let weight: Vec<f64> = if r.iter().any(|&x| x <= 0.0) {
+                    r.iter()
+                        .map(|&x| if x <= 0.0 { 1.0 } else { 0.0 })
+                        .collect()
+                } else {
+                    r.iter().map(|x| 1.0 / x).collect()
+                };
+                let total: f64 = weight.iter().sum();
+                weight.iter().map(|g| rest * g / total).collect()
             };
             for (&w, share) in missing.iter().zip(shares) {
                 load.insert(w, share);
@@ -803,6 +813,11 @@ mod tests {
         w.load_current_a = Some(a);
     }
 
+    fn set_manual_length(data: &mut ProjectData, id: i64, mm: f64) {
+        let w = data.wire_instances.iter_mut().find(|w| w.id == id).unwrap();
+        w.manual_length_mm = Some(mm);
+    }
+
     #[test]
     fn the_wire_feeding_a_splice_takes_the_sum_of_the_loads() {
         let (mut data, library) = feed_and_two_loads();
@@ -946,6 +961,23 @@ mod tests {
         let report = electrical_report(&data, &library);
         assert!((of(&report, 1).load_a.unwrap() - 7.5).abs() < 1e-9);
         assert!((of(&report, other).load_a.unwrap() - 2.5).abs() < 1e-9);
+        // Los dos de 0 mm (el splice en el nodo del conector, como SP3 del TC2000):
+        // sin resistencia, mitad cada uno.
+        data.wire_instances[i].manual_length_mm = Some(0.0);
+        set_manual_length(&mut data, 1, 0.0);
+        let report = electrical_report(&data, &library);
+        assert!(
+            report.splice_issues.is_empty(),
+            "{:?}",
+            report.splice_issues
+        );
+        assert!((of(&report, 1).load_a.unwrap() - 5.0).abs() < 1e-9);
+        assert!((of(&report, other).load_a.unwrap() - 5.0).abs() < 1e-9);
+        // Uno de 0 mm y otro de 1 m: el de 0 lleva todo.
+        set_manual_length(&mut data, 1, 1000.0);
+        let report = electrical_report(&data, &library);
+        assert!((of(&report, other).load_a.unwrap() - 10.0).abs() < 1e-9);
+        assert!(of(&report, 1).load_a.unwrap().abs() < 1e-9);
         data.wire_instances[i].manual_length_mm = Some(1000.0);
         // Sin la resistencia del tipo de cable no se puede repartir: se pide.
         library.wire_defs[0].resistance_mohm_per_m = None;

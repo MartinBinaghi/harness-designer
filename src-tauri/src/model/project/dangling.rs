@@ -55,7 +55,8 @@ pub fn dangling_references(data: &ProjectData) -> Vec<Dangling> {
             push(
                 format!(
                     "{} is on node {}, which no longer exists",
-                    c.short_id, c.node_id
+                    c.label(),
+                    c.node_id
                 ),
                 DanglingItem::Connector(c.id),
             );
@@ -66,7 +67,8 @@ pub fn dangling_references(data: &ProjectData) -> Vec<Dangling> {
             push(
                 format!(
                     "{} is on node {}, which no longer exists",
-                    g.short_id, g.node_id
+                    g.label(),
+                    g.node_id
                 ),
                 DanglingItem::Ground(g.id),
             );
@@ -77,7 +79,7 @@ pub fn dangling_references(data: &ProjectData) -> Vec<Dangling> {
         .iter()
         .map(|s| {
             (
-                &s.short_id,
+                s.label(),
                 s.node_id,
                 s.segment_id,
                 s.offset_from_node_id,
@@ -86,20 +88,20 @@ pub fn dangling_references(data: &ProjectData) -> Vec<Dangling> {
         })
         .chain(data.component_instances.iter().map(|c| {
             (
-                &c.short_id,
+                c.label().to_string(),
                 c.node_id,
                 c.segment_id,
                 c.offset_from_node_id,
                 DanglingItem::Component(c.id),
             )
         }));
-    for (short_id, node_id, segment_id, offset_node, item) in placed {
+    for (label, node_id, segment_id, offset_node, item) in placed {
         if missing(&nodes, node_id)
             || missing(&nodes, offset_node)
             || missing(&segments, segment_id)
         {
             push(
-                format!("{short_id} is placed on a node or segment that no longer exists"),
+                format!("{label} is placed on a node or segment that no longer exists"),
                 item,
             );
         }

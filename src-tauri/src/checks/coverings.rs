@@ -58,7 +58,7 @@ pub(super) fn check_boot_assigned_does_not_fit(
         let fits = crate::calc::boots_for_connector(data, library, connector.id);
         if let Some(fit) = fits.iter().find(|f| f.library_part_id == assigned_id) {
             if !fit.fits {
-                findings.push(warning(format!("Connector {}'s assigned boot doesn't fit (series/shell or cable-side diameter)", connector.short_id)).at(FindingTarget::Connector { id: connector.id }));
+                findings.push(warning(format!("Connector {}'s assigned boot doesn't fit (series/shell or cable-side diameter)", connector.label())).at(FindingTarget::Connector { id: connector.id }));
             }
         }
     }
@@ -218,7 +218,11 @@ mod tests {
         }];
         let findings = check_boot_assigned_does_not_fit(&data, &library);
         assert_eq!(findings.len(), 1);
-        assert!(findings[0].message.contains("X1"));
+        assert!(
+            findings[0].message.starts_with("Connector A's"),
+            "{}",
+            findings[0].message
+        );
     }
 
     #[test]

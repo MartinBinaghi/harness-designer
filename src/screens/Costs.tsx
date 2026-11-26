@@ -2,6 +2,7 @@ import type { ProjectData, Selection } from "../model/project";
 import type { Library } from "../model/library";
 import type { CostReport } from "../model/calc";
 import { endLabel } from "../logic/projectEdit";
+import { connectorName, spliceName } from "../logic/names";
 
 interface Props {
   project: ProjectData | null;
@@ -40,11 +41,13 @@ export default function Costs({ project, library, selection, onSelect, report }:
   }
 
   function connectorLabel(id: number): string {
-    return project!.connector_instances.find((c) => c.id === id)?.short_id ?? `#${id}`;
+    const c = project!.connector_instances.find((x) => x.id === id);
+    return c ? connectorName(c) : `#${id}`;
   }
 
   function spliceLabel(id: number): string {
-    return project!.splice_instances.find((s) => s.id === id)?.short_id ?? `#${id}`;
+    const s = project!.splice_instances.find((x) => x.id === id);
+    return s ? spliceName(s) : `#${id}`;
   }
 
   return (

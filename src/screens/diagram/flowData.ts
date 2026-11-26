@@ -2,6 +2,7 @@ import type { ConnectorInstance, Finding, Node, ProjectData, Segment, Selection 
 import type { Library } from "../../model/library";
 import type { CostReport } from "../../model/calc";
 import { infoFor } from "../../logic/nodeLabels";
+import { componentName, connectorName, spliceName } from "../../logic/names";
 
 /** Qué muestra cada nodo y cada segmento del diagrama, armado desde el proyecto (sin React). */
 
@@ -97,8 +98,8 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
   const ground = project.ground_points.find((g) => g.node_id === n.id);
   const info = infoFor(project, n.id);
   const atNode = [
-    ...project.splice_instances.filter((s) => s.node_id === n.id).map((s) => s.short_id),
-    ...project.component_instances.filter((c) => c.node_id === n.id).map((c) => c.short_id),
+    ...project.splice_instances.filter((s) => s.node_id === n.id).map(spliceName),
+    ...project.component_instances.filter((c) => c.node_id === n.id).map(componentName),
   ];
   const termination = n.termination ? TERMINATION_SHORT[n.termination] : undefined;
   const distance = distances?.[String(n.id)];
@@ -109,7 +110,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
     // Distancia desde el conector principal a cualquier nodo (breakout, conector, masa), salvo el propio.
     distanceLabel:
       distance !== undefined && mainConnector && n.id !== mainConnector.node_id
-        ? `${Math.round(distance)} mm from ${mainConnector.short_id}`
+        ? `${Math.round(distance)} mm from ${connectorName(mainConnector)}`
         : null,
     pending: false,
     missing: null as string | null,
@@ -152,13 +153,13 @@ export function segmentData(
 ): SegmentInfo {
   const diameter = report?.segment_diameters.find((x) => x.segment_id === s.id)?.final_diameter_mm;
   const onSegment = [
-    ...project.splice_instances.filter((x) => x.segment_id === s.id),
-    ...project.component_instances.filter((x) => x.segment_id === s.id),
+    ...project.splice_instances.filter((x) => x.segment_id === s.id).map((x) => ({ ...x, label: spliceName(x) })),
+    ...project.component_instances.filter((x) => x.segment_id === s.id).map((x) => ({ ...x, label: componentName(x) })),
   ];
   const markers = onSegment.map((x) => {
     const fromA = s.length_mm > 0 ? (x.offset_from_end_mm ?? 0) / s.length_mm : 0;
     const t = x.offset_from_node_id === s.node_b_id ? 1 - fromA : fromA;
-    return { label: `${x.short_id} · ${x.offset_from_end_mm ?? 0}mm`, t: Math.min(1, Math.max(0, t)) };
+    return { label: `${x.label} · ${x.offset_from_end_mm ?? 0}mm`, t: Math.min(1, Math.max(0, t)) };
   });
   return {
     label: `${s.length_mm} mm`,

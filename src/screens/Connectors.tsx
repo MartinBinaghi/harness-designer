@@ -27,6 +27,7 @@ import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
 import { GoesToInput } from "../components/GoesToInput";
 import { PasteConnectorPinout } from "../components/PasteConnectorPinout";
 import { terminatesAt } from "../logic/sheets";
+import { connectorName } from "../logic/names";
 
 /**
  * Conectores con su pinout: la lista a la izquierda y, del elegido, sus datos y
@@ -116,7 +117,7 @@ export default function Connectors({ project, setProject, library, selection, on
     setProject(result.project);
     setCurrentId(result.id);
     const copy = result.project.connector_instances.find((x) => x.id === result.id)!;
-    setNotice(`${copy.short_id} is a copy of ${c.short_id}: wires to splices and grounds kept; wires to other connectors' pins left without a destination. Place it in the topology (Node).`);
+    setNotice(`${connectorName(copy)} is a copy of ${connectorName(c)}: wires to splices and grounds kept; wires to other connectors' pins left without a destination. Place it in the topology (Node).`);
   }
 
   // Borrar un conector deja sus cables con ese extremo sin destino (siguen en Wires, incompletos).
@@ -146,7 +147,7 @@ export default function Connectors({ project, setProject, library, selection, on
             return (
               <button key={c.id} className={c.id === connector?.id ? "cn-list-row selected" : "cn-list-row"} onClick={() => pick(c)}>
                 <span className="cn-list-name">
-                  <span className="cn-id">{c.short_id}</span> {c.name || <span className="hint">(no name)</span>}
+                  {c.name.trim() || <span className="hint">(no name)</span>} <span className="cn-id">{c.short_id}</span>
                 </span>
                 <span className={c.status === "pending" ? "cn-count pending" : "cn-count"} title={`${used} of ${c.cavities.length} pins used`}>
                   {c.status === "pending" ? "pending" : `${used}/${c.cavities.length}`}
@@ -378,7 +379,7 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
                         onCommit={(text) => {
                           if (!text && !w) return;
                           const end = text ? parseEnd(project, library, text) : BLANK_END;
-                          if (!end) return apply(`"${text}" isn't a pin, splice, ground or component of this project.`);
+                          if (!end) return apply(`"${text}" isn't a pin, splice, ground or component of this project (if two have that name, pick one from the list).`);
                           if (w) return apply(setOtherEnd(project, w.id, cav.id, end));
                           const created = addWireAtCavity(project, library, gauges, cav.id);
                           if (typeof created === "string") return apply(created);

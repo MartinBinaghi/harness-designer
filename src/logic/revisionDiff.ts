@@ -15,6 +15,7 @@ import type { ProjectData, WireEnd, WireInstance } from "../model/project";
 import { endLabel } from "./projectEdit.ts";
 import { nodeName, wireFunction, wireType } from "./sheets.ts";
 import { NODE_TERMINATION_LABELS } from "./nodeLabels.ts";
+import { componentName, connectorName, groundName, spliceName } from "./names.ts";
 
 export type ChangeKind = "added" | "removed" | "changed";
 
@@ -110,7 +111,10 @@ function segmentLabel(project: ProjectData, seg: { id: number; node_a_id: number
 
 export function compareProjects(before: ProjectData, after: ProjectData, library: Library): DiffSection[] {
   const signal = (id: number | null) => library.signal_types.find((t) => t.id === id)?.name ?? (id == null ? null : `#${id}`);
-  const mainOf = (p: ProjectData) => p.connector_instances.find((c) => c.id === p.project.main_connector_instance_id)?.short_id ?? null;
+  const mainOf = (p: ProjectData) => {
+    const main = p.connector_instances.find((c) => c.id === p.project.main_connector_instance_id);
+    return main ? connectorName(main) : null;
+  };
   const spares = (p: ProjectData) =>
     Object.entries(p.project.spare_pcts)
       .filter(([, pct]) => pct)
@@ -151,7 +155,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
     before.connector_instances,
     after.connector_instances,
     (c) => c.short_id,
-    (c) => named(c.short_id, c.name),
+    connectorName,
     (x, y) => {
       const pins = [...new Set([...x.cavities.map((c) => c.cavity_id), ...y.cavities.map((c) => c.cavity_id)])].sort(natural);
       const pinChanges = pins.flatMap((pin) => {
@@ -213,7 +217,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       before.splice_instances,
       after.splice_instances,
       (s) => s.short_id,
-      (s) => named(s.short_id, s.name),
+      spliceName,
       (x, y) =>
         fields([
           ["Name", x.name, y.name],
@@ -225,7 +229,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       before.ground_points,
       after.ground_points,
       (g) => g.short_id,
-      (g) => named(g.short_id, g.name),
+      groundName,
       (x, y) =>
         fields([
           ["Name", x.name, y.name],
@@ -236,7 +240,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       before.component_instances,
       after.component_instances,
       (c) => c.short_id,
-      (c) => named(c.short_id, c.name),
+      componentName,
       (x, y) =>
         fields([
           ["Name", x.name, y.name],

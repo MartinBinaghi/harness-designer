@@ -60,22 +60,22 @@ assert.deepEqual(section("Harness").items[0].changes, [{ field: "Code", before: 
 
 // Por conector, lo que cambió en cada vía (en X1 el pin 1 no: W001 sigue yendo a X3:EE).
 const connectors = section("Connectors").items;
-assert.deepEqual(connectors.map((c) => c.label), ["X1 · ECU", "X3 · MOTOR"]);
-assert.deepEqual(connectors[0].changes, [{ field: "Pin 2", before: "W002 TPS → X3:FF", after: "W002 TPS → SP4" }]);
+assert.deepEqual(connectors.map((c) => c.label), ["ECU", "MOTOR"]);
+assert.deepEqual(connectors[0].changes, [{ field: "Pin 2", before: "W002 TPS → MOTOR:FF", after: "W002 TPS → SP: WG +" }]);
 assert.deepEqual(connectors[1].changes, [
   { field: "Pin EE · external reference", before: "—", after: "Eng ECU 5V" },
-  { field: "Pin FF", before: "W002 TPS → X1:2", after: "W003 Lambda → SP4" },
+  { field: "Pin FF", before: "W002 TPS → ECU:2", after: "W003 Lambda → SP: WG +" },
 ]);
 
 const wires = section("Wires").items;
 assert.deepEqual(wires.map((w) => [w.kind, w.label]), [["changed", "W002 · TPS"], ["added", "W003 · Lambda"]]);
 assert.deepEqual(wires[0].changes, [
-  { field: "Ends", before: "X1:2 ↔ X3:FF", after: "SP4 ↔ X1:2" },
+  { field: "Ends", before: "ECU:2 ↔ MOTOR:FF", after: "ECU:2 ↔ SP: WG +" },
   { field: "Wire type", before: "22 AWG M22759/32", after: "20 AWG M22759/32" },
 ]);
 
 const topology = section("Topology").items;
-assert.deepEqual(topology, [{ kind: "changed", label: "S2 · SP4 ↔ X3", changes: [{ field: "Length (mm)", before: "500", after: "520" }] }]);
+assert.deepEqual(topology, [{ kind: "changed", label: "S2 · SP: WG + ↔ MOTOR", changes: [{ field: "Length (mm)", before: "500", after: "520" }] }]);
 
 // Al revés: lo agregado aparece como sacado.
 const back = compareProjects(revB, revA, library);

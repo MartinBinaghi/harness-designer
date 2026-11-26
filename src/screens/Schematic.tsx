@@ -106,8 +106,8 @@ function BlockNode({ data }: NodeProps<FlowNode<BlockData>>) {
     <div className={`sc-block${data.selected ? " sc-selected" : ""}`} style={{ width: BLOCK_WIDTH }}>
       <div className="sc-block-head">
         <SideButton block={b} />
-        <span className="sc-block-id">{b.title}</span>
-        <span className="sc-block-name">{b.subtitle}</span>
+        <span className="sc-block-name">{b.title}</span>
+        <span className="sc-block-id">{b.subtitle}</span>
       </div>
       {b.pins.map((pin, i) => (
         <PinRow key={pin.cavityId} pin={pin} index={i} />

@@ -6,6 +6,7 @@
 
 mod dangling;
 mod load;
+mod names;
 mod save;
 #[cfg(test)]
 pub(crate) mod test_fixtures;

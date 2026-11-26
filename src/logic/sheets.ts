@@ -7,6 +7,7 @@
 import type { CableCutLength, CoveringCut, PinDestinations, SegmentDiameterInfo, WireCutLength } from "../model/calc";
 import { devicePinName, partLabel, type Library } from "../model/library.ts";
 import { endLabel } from "./projectEdit.ts";
+import { componentName, connectorName, groundName, pinName, spliceName } from "./names.ts";
 import type { ProjectData, WireEnd, WireInstance } from "../model/project";
 
 export type CutSort = "pin" | "type" | "length";
@@ -201,11 +202,12 @@ function cutEndLabel(project: ProjectData, library: Library, end: WireEnd): stri
 
 /** Cómo se llama un nodo en las hojas: su conector, masa o splice; si no, "Breakout N" / "Node N". */
 export function nodeName(project: ProjectData, nodeId: number): string {
-  const holder =
-    project.connector_instances.find((c) => c.node_id === nodeId) ??
-    project.ground_points.find((g) => g.node_id === nodeId) ??
-    project.splice_instances.find((s) => s.node_id === nodeId);
-  if (holder) return holder.short_id;
+  const connector = project.connector_instances.find((c) => c.node_id === nodeId);
+  if (connector) return connectorName(connector);
+  const ground = project.ground_points.find((g) => g.node_id === nodeId);
+  if (ground) return groundName(ground);
+  const splice = project.splice_instances.find((s) => s.node_id === nodeId);
+  if (splice) return spliceName(splice);
   return `${project.nodes.find((n) => n.id === nodeId)?.kind === "breakout" ? "Breakout" : "Node"} ${nodeId}`;
 }
 
@@ -255,7 +257,7 @@ export function terminationRows(project: ProjectData, library: Library): [where:
   };
   const rows: [string, string, string][] = [];
   for (const c of project.connector_instances) {
-    const where = c.name ? `${c.short_id} · ${c.name}` : c.short_id;
+    const where = connectorName(c);
     if (c.termination === "boot_straight") rows.push([where, "Straight boot", part(c.termination_library_part_id)]);
     if (c.termination === "boot_90") rows.push([where, "90° boot", part(c.termination_library_part_id)]);
     const pieceMm = library.connector_defs.find((d) => d.part_id === c.library_part_id)?.adhesive_heatshrink_length_mm ?? null;
@@ -283,19 +285,18 @@ export function cutListGroups(project: ProjectData, rows: CutRow[]): CutGroup[] 
   }
   const groups: CutGroup[] = project.connector_instances
     .filter((c) => byConnector.has(c.id))
-    .map((c) => ({ key: `c${c.id}`, connectorId: c.id, title: c.name ? `${c.short_id} · ${c.name}` : c.short_id, rows: byConnector.get(c.id)! }));
+    .map((c) => ({ key: `c${c.id}`, connectorId: c.id, title: connectorName(c), rows: byConnector.get(c.id)! }));
   if (byConnector.has(null)) groups.push({ key: "other", connectorId: null, title: "Other (splices, grounds, components)", rows: byConnector.get(null)! });
   return groups;
 }
 
 /** Un punto donde termina un cable, para agrupar por par: su clave, su orden en la lista y cómo se llama. */
 function cutPlace(project: ProjectData, end: WireEnd): { key: string; order: number; title: string } {
-  const named = (id: string, name: string | null | undefined) => (name ? `${id} · ${name}` : id);
   const main = project.project.main_connector_instance_id;
   const index = <T extends { id: number }>(list: T[], id: number | null) => list.findIndex((x) => x.id === id);
   const connector = (i: number) => {
     const c = project.connector_instances[i];
-    return c && { key: `c${c.id}`, order: c.id === main ? -1 : i, title: named(c.short_id, c.name) };
+    return c && { key: `c${c.id}`, order: c.id === main ? -1 : i, title: connectorName(c) };
   };
   switch (end.kind) {
     case "cavity": {
@@ -305,17 +306,17 @@ function cutPlace(project: ProjectData, end: WireEnd): { key: string; order: num
     }
     case "splice": {
       const s = project.splice_instances.find((x) => x.id === end.splice_id);
-      if (s) return { key: `s${s.id}`, order: 10_000 + index(project.splice_instances, s.id), title: named(s.short_id, s.name) };
+      if (s) return { key: `s${s.id}`, order: 10_000 + index(project.splice_instances, s.id), title: spliceName(s) };
       break;
     }
     case "ground": {
       const g = project.ground_points.find((x) => x.id === end.ground_point_id);
-      if (g) return { key: `g${g.id}`, order: 20_000 + index(project.ground_points, g.id), title: named(g.short_id, g.name) };
+      if (g) return { key: `g${g.id}`, order: 20_000 + index(project.ground_points, g.id), title: groundName(g) };
       break;
     }
     case "component": {
       const k = project.component_instances.find((x) => x.id === end.component_instance_id);
-      if (k) return { key: `k${k.id}`, order: 30_000 + index(project.component_instances, k.id), title: named(k.short_id, k.name) };
+      if (k) return { key: `k${k.id}`, order: 30_000 + index(project.component_instances, k.id), title: componentName(k) };
       break;
     }
     case "loose": {
@@ -462,8 +463,7 @@ export function segmentHeatShrink(project: ProjectData, library: Library, segmen
 /** Una salida de un breakout en la hoja de armado: un conector (o masa) o el tramo a otro breakout. */
 export interface AssemblyOutlet {
   nodeId: number;
-  /** "X2", "G1"; vacío si es otro breakout. */
-  id: string;
+  /** El nombre del conector o la masa (logic/names.ts); vacío si es otro breakout. */
   name: string;
   /** Número de parte del conector o terminal. */
   part: string;
@@ -537,8 +537,7 @@ export function assemblyBranches(project: ProjectData, library: Library, diamete
         const ground = project.ground_points.find((g) => g.node_id === l.to);
         return {
           nodeId: l.to,
-          id: connectors.map((c) => c.short_id).join(" / ") || ground?.short_id || "",
-          name: connectors.map((c) => c.name).filter(Boolean).join(" / ") || ground?.name || (isLeaf(l) ? nodeName(project, l.to) : ""),
+          name: connectors.map(connectorName).join(" / ") || (ground ? groundName(ground) : "") || (isLeaf(l) ? nodeName(project, l.to) : ""),
           part: connectors.map((c) => partLabel(library, c.library_part_id)).join(" / ") || (ground ? partLabel(library, ground.terminal_library_part_id) : ""),
           lengthMm: l.seg.length_mm,
           hs: segmentHeatShrink(project, library, l.seg.id, diameters),
@@ -624,33 +623,30 @@ export function terminatesAt(project: ProjectData, library: Library, destination
   return `${ends.join(", ") || "—"}${via.length ? ` (via ${via.join(", ")})` : ""}`;
 }
 
-/** "SP1 · Coils pin 2": el splice con su nombre. */
+/** "SP: Coils pin 2": el splice por su nombre. */
 function spliceLabel(project: ProjectData, spliceId: number | null): string {
   const s = project.splice_instances.find((x) => x.id === spliceId);
-  if (!s) return "—";
-  return s.name ? `${s.short_id} · ${s.name}` : s.short_id;
+  return s ? spliceName(s) : "—";
 }
 
-/** "G1 · Chassis": la masa con su nombre. */
+/** "Chassis": la masa por su nombre. */
 function groundLabel(project: ProjectData, groundId: number | null): string {
   const g = project.ground_points.find((x) => x.id === groundId);
-  if (!g) return "—";
-  return g.name ? `${g.short_id} · ${g.name}` : g.short_id;
+  return g ? groundName(g) : "—";
 }
 
 /**
- * "X9:28 · PDM30": el pin y el nombre de su conector; si es el conector de un
+ * "PDM30:28": el conector por su nombre y la vía; si es el conector de un
  * dispositivo, primero el nombre del pin, como en las planillas del taller:
- * "PDM30 · OUT11 (X9:A6)".
+ * "PDM30 · OUT11 (A6)".
  */
 function cavityLabel(project: ProjectData, library: Library, cavityId: number | null): string {
   const connector = project.connector_instances.find((c) => c.cavities.some((cav) => cav.id === cavityId));
   const cav = connector?.cavities.find((c) => c.id === cavityId);
   if (!connector || !cav) return "—";
-  const pin = `${connector.short_id}:${cav.cavity_id}`;
-  const pinName = devicePinName(library, connector.device_connector_id, cav.cavity_id);
-  if (pinName) return `${connector.name || connector.short_id} · ${pinName} (${pin})`;
-  return connector.name ? `${pin} · ${connector.name}` : pin;
+  const devicePin = devicePinName(library, connector.device_connector_id, cav.cavity_id);
+  if (devicePin) return `${connectorName(connector)} · ${devicePin} (${cav.cavity_id})`;
+  return pinName(connector, cav.cavity_id);
 }
 
 /** Alto de la vista en un tramo de pinout de `rows` renglones (mm): el del bloque, entre 12 y 40. */
@@ -744,14 +740,32 @@ export function pinoutRows(project: ProjectData, library: Library, connectorId: 
  * Lista de etiquetas (plan 7.4): el arnés (nombre + código, va en el conector
  * principal), cada conector (su nombre descriptivo) y los cables con etiqueta.
  */
-export function labelRows(project: ProjectData): [kind: string, id: string, text: string][] {
+export interface LabelRow {
+  kind: string;
+  /** El ID de lo que lleva la etiqueta (el conector principal, para la del arnés). */
+  id: string;
+  /** Dónde va, para la hoja impresa: el conector principal, nada (un conector lleva su nombre), o el cable. */
+  on: string;
+  text: string;
+}
+
+export function labelRows(project: ProjectData): LabelRow[] {
   const p = project.project;
   const main = project.connector_instances.find((c) => c.id === p.main_connector_instance_id);
   return [
-    ["Harness", main?.short_id ?? "", [p.name, p.harness_code].filter(Boolean).join(" · ")],
-    ...project.connector_instances.map((c): [string, string, string] => ["Connector", c.short_id, c.name]),
-    ...project.wire_instances.filter((w) => w.label).map((w): [string, string, string] => ["Wire", w.short_id, w.label!]),
+    { kind: "Harness", id: main?.short_id ?? "", on: main ? connectorName(main) : "", text: [p.name, p.harness_code].filter(Boolean).join(" · ") },
+    ...project.connector_instances.map((c) => ({ kind: "Connector", id: c.short_id, on: "", text: c.name })),
+    ...project.wire_instances.filter((w) => w.label).map((w) => ({ kind: "Wire", id: w.short_id, on: w.short_id, text: w.label! })),
   ];
+}
+
+/**
+ * Las etiquetas para el programa de la impresora: las mismas columnas de
+ * siempre (tipo, ID, texto), para que su plantilla las siga encontrando. La hoja
+ * impresa, en cambio, no lleva IDs de conector (Martin, 2026-11-26).
+ */
+export function labelCsvRows(project: ProjectData): string[][] {
+  return labelRows(project).map((r) => [r.kind, r.id, r.text]);
 }
 
 /** CSV con encabezado; comillas solo donde hacen falta. */

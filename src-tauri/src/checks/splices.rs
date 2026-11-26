@@ -28,8 +28,9 @@ pub(super) fn check_splices_within_capacity(data: &ProjectData, library: &Librar
         if count > def.max_wires {
             findings.push(
                 error(format!(
-                    "Splice {} has {count} wires, more than its part allows ({})",
-                    splice.short_id, def.max_wires
+                    "{} has {count} wires, more than its part allows ({})",
+                    splice.label(),
+                    def.max_wires
                 ))
                 .at(FindingTarget::Splice { id: splice.id }),
             );
@@ -88,8 +89,8 @@ pub(super) fn check_gauge_within_splice_range(
         if total_mm2 < range_min || total_mm2 > range_max {
             findings.push(
                 error(format!(
-                    "Splice {}'s wire gauge ({total_mm2:.2}mm² total) is outside its part's range",
-                    splice.short_id
+                    "{} — the wire gauge ({total_mm2:.2}mm² total) is outside its part's range",
+                    splice.label()
                 ))
                 .at(FindingTarget::Splice { id: splice.id }),
             );
@@ -108,7 +109,7 @@ pub(super) fn check_placement_on_segment(data: &ProjectData) -> Vec<Finding> {
         .iter()
         .map(|s| {
             (
-                format!("Splice {}", s.short_id),
+                s.label(),
                 Some(FindingTarget::Splice { id: s.id }),
                 s.node_id,
                 s.segment_id,
@@ -118,7 +119,7 @@ pub(super) fn check_placement_on_segment(data: &ProjectData) -> Vec<Finding> {
         })
         .chain(data.component_instances.iter().map(|c| {
             (
-                format!("Component {}", c.short_id),
+                format!("Component {}", c.label()),
                 None,
                 c.node_id,
                 c.segment_id,

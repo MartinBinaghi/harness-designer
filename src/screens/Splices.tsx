@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ProjectData, Selection } from "../model/project";
 import { partLabel, type Library } from "../model/library";
 import { TrashIcon } from "../components/icons";
+import { nodeName } from "../logic/sheets";
 import { addJunction, deleteJunction, patchItem, wiresAtJunction, type JunctionKind } from "../logic/projectEdit";
 import { nodeLabel } from "../logic/nodeLabels";
 
@@ -27,7 +28,7 @@ interface Place {
 }
 
 function where(project: ProjectData, item: Place): string {
-  if (item.segment_id != null) return `S${item.segment_id} · ${item.offset_from_end_mm ?? 0} mm from node ${item.offset_from_node_id}`;
+  if (item.segment_id != null) return `S${item.segment_id} · ${item.offset_from_end_mm ?? 0} mm from ${item.offset_from_node_id != null ? nodeName(project, item.offset_from_node_id) : "?"}`;
   const node = project.nodes.find((n) => n.id === item.node_id);
   return node ? nodeLabel(project, node) : "—";
 }

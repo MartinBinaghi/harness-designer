@@ -342,7 +342,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
           ) : (
             <ul className="lib-used-in">
               {usedIn.map((c) => (
-                <li key={c.id}><span className="lib-used-id">{c.short_id}</span> {c.name}</li>
+                <li key={c.id}>{c.name.trim() || c.short_id}{c.name.trim() && <span className="lib-used-id">{c.short_id}</span>}</li>
               ))}
             </ul>
           )}

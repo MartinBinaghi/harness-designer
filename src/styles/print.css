@@ -84,9 +84,12 @@
   gap: 0.4rem;
 }
 
+/* El ID después del nombre, más tenue (Martin, 2026-11-26). */
 .print-cid {
+  margin-left: 0.25rem;
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-size: 0.85em;
+  color: var(--text-muted);
 }
 
 .print-preview {

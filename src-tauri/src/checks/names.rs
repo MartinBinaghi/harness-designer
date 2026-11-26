@@ -1,11 +1,76 @@
 //! Datos de cables que parecen errores de carga (pedido de Martin del 2026-11-12,
 //! al ver "13V+ WG" y "14V+ WG" entre los "12V+ WG" de su arnés): nombres mal
 //! copiados, cables sin nombre y cables sin tipo de señal cuando se puede sugerir.
+//! Y conectores, splices o masas con el mismo nombre: es como se los reconoce.
 
 use super::{warning, Finding, FindingTarget};
 use crate::model::library::Library;
 use crate::model::project::{ProjectData, WireInstance};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// Conectores, splices o masas con el mismo nombre (sin distinguir mayúsculas):
+/// desde el 2026-11-26 se los reconoce por el nombre (el ID es interno), así que
+/// dos iguales no se distinguen. Un aviso por nombre repetido, con sus IDs.
+pub(super) fn check_repeated_names(data: &ProjectData) -> Vec<Finding> {
+    // (qué es, nombre, ID, a dónde lleva)
+    let items = data
+        .connector_instances
+        .iter()
+        .map(|c| {
+            (
+                "Connectors",
+                &c.name,
+                &c.short_id,
+                FindingTarget::Connector { id: c.id },
+            )
+        })
+        .chain(data.splice_instances.iter().map(|s| {
+            (
+                "Splices",
+                &s.name,
+                &s.short_id,
+                FindingTarget::Splice { id: s.id },
+            )
+        }))
+        .chain(data.ground_points.iter().map(|g| {
+            (
+                "Grounds",
+                &g.name,
+                &g.short_id,
+                FindingTarget::Ground { id: g.id },
+            )
+        }));
+    struct Named<'a> {
+        name: &'a str,
+        id: &'a str,
+        target: FindingTarget,
+    }
+    // (qué es, nombre en minúsculas) -> los que se llaman así
+    let mut by_name: BTreeMap<(&str, String), Vec<Named>> = BTreeMap::new();
+    for (kind, name, id, target) in items {
+        let key = name.trim().to_lowercase();
+        if !key.is_empty() {
+            by_name.entry((kind, key)).or_default().push(Named {
+                name: name.trim(),
+                id,
+                target,
+            });
+        }
+    }
+    by_name
+        .into_iter()
+        .filter(|(_, list)| list.len() > 1)
+        .map(|((kind, _), list)| {
+            let ids: Vec<&str> = list.iter().map(|n| n.id).collect();
+            warning(format!(
+                "{kind} {} are all named \"{}\": rename them, the name is how they're told apart",
+                ids.join(", "),
+                list[0].name
+            ))
+            .at(list[0].target.clone())
+        })
+        .collect()
+}
 
 fn name(w: &WireInstance) -> Option<&str> {
     w.specific_name
@@ -168,6 +233,30 @@ mod tests {
     use crate::checks::test_fixtures::*;
     use crate::model::library::SignalType;
     use crate::model::project::SpliceInstance;
+
+    #[test]
+    fn connectors_with_the_same_name_are_flagged_with_their_ids() {
+        let mut data = segment_with_one_wire();
+        data.connector_instances[0].name = "Coil 1".into();
+        data.connector_instances[1].name = "Coil 2".into();
+        assert!(check_repeated_names(&data).is_empty());
+        data.connector_instances[1].name = " coil 1".into();
+        let found = check_repeated_names(&data);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let ids: Vec<&str> = data
+            .connector_instances
+            .iter()
+            .map(|c| c.short_id.as_str())
+            .collect();
+        assert_eq!(
+            found[0].message,
+            format!("Connectors {} are all named \"Coil 1\": rename them, the name is how they're told apart", ids.join(", "))
+        );
+        // Sin nombre no cuenta: se los reconoce por el ID.
+        data.connector_instances[0].name = String::new();
+        data.connector_instances[1].name = String::new();
+        assert!(check_repeated_names(&data).is_empty());
+    }
 
     fn wire(
         id: i64,

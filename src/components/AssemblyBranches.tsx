@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ProjectData } from "../model/project";
 import type { AssemblyBranch, AssemblyOutlet } from "../logic/sheets";
 import { partLabel, type Library } from "../model/library";
+import { connectorName } from "../logic/names";
 
 /**
  * Hoja de armado por breakouts (pedido de Martin, como la hoja a mano del
@@ -27,9 +28,10 @@ function distanceText(distances: Record<string, number> | null, nodeId: number, 
   return d === undefined ? null : `${Math.round(d)} mm from ${mainId}`;
 }
 
+/** El conector principal por su nombre (las hojas impresas no llevan IDs; Martin, 2026-11-26). */
 function mainLabel(project: ProjectData) {
   const main = project.connector_instances.find((c) => c.id === project.project.main_connector_instance_id);
-  return { id: main?.short_id ?? "", name: main?.name || main?.short_id || "Start" };
+  return { name: main ? connectorName(main) : "Start" };
 }
 
 /** Breakouts que tienen hoja propia: todos, y el principal solo si le salen conectores directo. */
@@ -78,11 +80,10 @@ export function AssemblyOverview({ project, branches, distances, maxHeightMm }: 
           );
         })}
         <rect x={-100} y={-24} width={100} height={48} rx={4} fill="#fff" stroke="#000" strokeWidth={3} />
-        <text x={-50} y={-2} textAnchor="middle" fontSize={16} fontWeight={700}>{main.name}</text>
-        <text x={-50} y={16} textAnchor="middle" fontSize={12}>{main.id}</text>
+        <text x={-50} y={6} textAnchor="middle" fontSize={16} fontWeight={700}>{main.name}</text>
         {branches.slice(1).map((b) => {
           const p = pos.get(b.num)!;
-          const distance = distanceText(distances, b.nodeId, main.id);
+          const distance = distanceText(distances, b.nodeId, main.name);
           return (
             <g key={b.num}>
               <circle cx={p.x} cy={p.y} r={20} fill="#fff" stroke="#000" strokeWidth={3} />
@@ -105,7 +106,7 @@ export function AssemblyOverview({ project, branches, distances, maxHeightMm }: 
 /** La lista de un breakout, como en la hoja a mano: nombre, largo, conector y termo de cada salida. */
 function BranchList({ project, branch, distances }: { project: ProjectData; branch: AssemblyBranch; distances: Record<string, number> | null }) {
   const main = mainLabel(project);
-  const distance = branch.num === 0 ? null : distanceText(distances, branch.nodeId, main.id);
+  const distance = branch.num === 0 ? null : distanceText(distances, branch.nodeId, main.name);
   return (
     <section className="assembly-list">
       <h4>{branch.num === 0 ? main.name : branch.num}{distance && <span className="assembly-muted"> · {distance}</span>}</h4>
@@ -114,7 +115,6 @@ function BranchList({ project, branch, distances }: { project: ProjectData; bran
           {branch.outlets.map((o) => (
             <tr key={o.nodeId}>
               <td className="strong">{o.backward ? "← " : ""}{o.branch !== null ? `→ ${o.branch}` : o.name}</td>
-              <td className="assembly-muted">{o.branch !== null ? "" : o.id}</td>
               <td className="num">{o.lengthMm}</td>
               <td>{o.part}</td>
               <td>{o.hs ? o.hs.replace(" (suggested)", "") : ""}</td>
@@ -172,7 +172,7 @@ function SegmentLabel({ at, o }: { at: Point; o: { lengthMm: number; hs: string 
   );
 }
 
-/** El recuadro de una salida que termina en un conector o masa: nombre, ID y pieza, terminación y distancia. */
+/** El recuadro de una salida que termina en un conector o masa: nombre y pieza, terminación y distancia. */
 function OutletBox({ project, o, x, yc, distances, mainId }: { project: ProjectData; o: AssemblyOutlet; x: number; yc: number; distances: Record<string, number> | null; mainId: string }) {
   const tags = [
     ...project.connector_instances.filter((c) => c.node_id === o.nodeId).map((c) => (c.termination && c.termination !== "none" ? TERMINATION[c.termination] : null)),
@@ -182,7 +182,7 @@ function OutletBox({ project, o, x, yc, distances, mainId }: { project: ProjectD
     <g>
       <rect x={x} y={yc - 32} width={BOX_W} height={64} rx={5} fill="#fff" stroke="#000" strokeWidth={2.5} />
       <text x={x + 12} y={yc - 8} fontSize={20} fontWeight={700}>{o.name}</text>
-      <text x={x + 12} y={yc + 12} fontSize={13}>{[o.id, o.part].filter(Boolean).join(" · ")}</text>
+      <text x={x + 12} y={yc + 12} fontSize={13}>{o.part}</text>
       {tags.length > 0 && <text x={x + 12} y={yc + 27} fontSize={12}>{tags.join(" · ")}</text>}
     </g>
   );
@@ -198,13 +198,21 @@ function Hub({ project, library, branch, at, label, distances, mainId }: { proje
   const distance = branch.num !== 0 ? distanceText(distances, branch.nodeId, mainId) : null;
   return (
     <g>
-      <circle cx={at.x} cy={at.y} r={24} fill="#fff" stroke="#000" strokeWidth={3} />
-      <text x={at.x} y={at.y + 8} textAnchor="middle" fontSize={22} fontWeight={700}>{label}</text>
+      {branch.num === 0 ? (
+        // El conector principal, por su nombre: en un recuadro a su medida (en el círculo no entraba).
+        <rect x={at.x - mainBoxWidth(label) / 2} y={at.y - 24} width={mainBoxWidth(label)} height={48} rx={5} fill="#fff" stroke="#000" strokeWidth={3} />
+      ) : (
+        <circle cx={at.x} cy={at.y} r={24} fill="#fff" stroke="#000" strokeWidth={3} />
+      )}
+      <text x={at.x} y={at.y + (branch.num === 0 ? 6 : 8)} textAnchor="middle" fontSize={branch.num === 0 ? 16 : 22} fontWeight={700}>{label}</text>
       {distance && <text x={at.x} y={at.y + 48} textAnchor="middle" fontSize={13} style={halo}>{distance}</text>}
       {termination && <text x={at.x} y={at.y - 34} textAnchor="middle" fontSize={13} style={halo}>{termination}</text>}
     </g>
   );
 }
+
+/** Ancho del recuadro del conector principal en la hoja de su breakout: su nombre (≈9 px por letra a 16 px) y margen. */
+const mainBoxWidth = (name: string) => Math.max(48, name.length * 9 + 24);
 
 /** Una salida que lleva a otro breakout, cuando ese breakout se dibuja aparte. */
 function BranchRef({ num, x, yc, toLeft, note }: { num: number; x: number; yc: number; toLeft: boolean; note: string }) {
@@ -240,7 +248,7 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
   const ys = [...forward.map((_, i) => i * ROW + 30), ...[...back.values()].map((r) => hub.y + r * ROW), hub.y];
   const top = Math.min(...ys) - 60;
   const bottom = Math.max(...ys) + 60;
-  const from = branch.num === 0 ? null : branch.parentNum === 0 ? main.id : `${branch.parentNum}`;
+  const from = branch.num === 0 ? null : branch.parentNum === 0 ? main.name : `${branch.parentNum}`;
   const width = boxX + 360;
 
   /** Una salida: la línea desde el centro, su largo y termo, y el conector (o el breakout siguiente) en la punta. */
@@ -253,7 +261,7 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
         {o.branch !== null ? (
           <BranchRef num={o.branch} x={toLeft ? BOX_W - 22 : boxX + 22} yc={yc} toLeft={toLeft} note="own sheet" />
         ) : (
-          <OutletBox project={project} o={o} x={toLeft ? 0 : boxX} yc={yc} distances={distances} mainId={main.id} />
+          <OutletBox project={project} o={o} x={toLeft ? 0 : boxX} yc={yc} distances={distances} mainId={main.name} />
         )}
       </g>
     );
@@ -270,7 +278,7 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
       )}
       {forward.map((o, i) => outlet(o, i * ROW + 30, false))}
       {backward.map((o) => outlet(o, hub.y + back.get(o)! * ROW, true))}
-      <Hub project={project} library={library} branch={branch} at={hub} label={branch.num === 0 ? main.id : String(branch.num)} distances={distances} mainId={main.id} />
+      <Hub project={project} library={library} branch={branch} at={hub} label={branch.num === 0 ? main.name : String(branch.num)} distances={distances} mainId={main.name} />
     </svg>
   );
 }
@@ -345,7 +353,7 @@ export function WholeHarness({ project, library, branches, distances, maxHeightM
         marks.push(
           <g key={`o${o.nodeId}`}>
             <SegmentLabel at={along(hub, anchor, 0.72)} o={o} />
-            <OutletBox project={project} o={o} x={anchor.x} yc={anchor.y} distances={distances} mainId={main.id} />
+            <OutletBox project={project} o={o} x={anchor.x} yc={anchor.y} distances={distances} mainId={main.name} />
           </g>,
         );
         right = Math.max(right, anchor.x + BOX_W);
@@ -363,7 +371,7 @@ export function WholeHarness({ project, library, branches, distances, maxHeightM
           {c ? (
             <BranchRef num={c.num} x={anchor.x - 22} yc={anchor.y} toLeft note="drawn below" />
           ) : (
-            <OutletBox project={project} o={o} x={left} yc={anchor.y} distances={distances} mainId={main.id} />
+            <OutletBox project={project} o={o} x={left} yc={anchor.y} distances={distances} mainId={main.name} />
           )}
         </g>,
       );
@@ -372,11 +380,10 @@ export function WholeHarness({ project, library, branches, distances, maxHeightM
       b.num === 0 ? (
         <g key="main">
           <rect x={left} y={hub.y - 32} width={MAIN_W} height={64} rx={5} fill="#fff" stroke="#000" strokeWidth={3} />
-          <text x={left + MAIN_W / 2} y={hub.y - 4} textAnchor="middle" fontSize={22} fontWeight={700}>{main.name}</text>
-          <text x={left + MAIN_W / 2} y={hub.y + 18} textAnchor="middle" fontSize={14}>{main.id}</text>
+          <text x={left + MAIN_W / 2} y={hub.y + 8} textAnchor="middle" fontSize={22} fontWeight={700}>{main.name}</text>
         </g>
       ) : (
-        <Hub key={`h${b.num}`} project={project} library={library} branch={b} at={hub} label={String(b.num)} distances={distances} mainId={main.id} />
+        <Hub key={`h${b.num}`} project={project} library={library} branch={b} at={hub} label={String(b.num)} distances={distances} mainId={main.name} />
       ),
     );
     right = Math.max(right, hub.x + 30);

@@ -3,6 +3,7 @@ import type { ConnectorInstance, ProjectData } from "../model/project";
 import type { GaugeFacts } from "../model/calc";
 import type { Library } from "../model/library";
 import { parsePinout } from "../logic/devicePins";
+import { connectorName } from "../logic/names";
 import { PINOUT_ROLE_LABELS, applyPinoutPaste, guessPinoutRoles, previewPinoutPaste, type PinoutRole } from "../logic/pinoutPaste";
 
 /**
@@ -33,13 +34,13 @@ export function PasteConnectorPinout({ project, library, gauges, connector, onCa
   function apply() {
     const result = applyPinoutPaste(project, library, gauges, preview, replace);
     const parts = [`${result.created} new wire${result.created === 1 ? "" : "s"}`, result.changed && `${result.changed} changed`, result.skipped && `${result.skipped} pin${result.skipped === 1 ? "" : "s"} already wired, kept`];
-    onApply(result.project, `Pasted into ${connector.short_id}: ${parts.filter(Boolean).join(", ")}.${result.errors.length ? ` ${result.errors.join(" ")}` : ""}`);
+    onApply(result.project, `Pasted into ${connectorName(connector)}: ${parts.filter(Boolean).join(", ")}.${result.errors.length ? ` ${result.errors.join(" ")}` : ""}`);
   }
 
   return (
     <section className="lib-card dev-paste cn-paste">
       <label className="dev-paste-text">
-        <span className="field-label">Paste the pinout of {connector.short_id} (select the rows in the Excel or PDF, copy, paste here)</span>
+        <span className="field-label">Paste the pinout of {connectorName(connector)} (select the rows in the Excel or PDF, copy, paste here)</span>
         <textarea value={text} onChange={(e) => setText(e.currentTarget.value)} rows={6} placeholder={"Pin\tFunction\tGoes to\nEE\t12V+ Coils\tX6:E\nKK\t12V+ WG MOTOR CMD\tSP4"} autoFocus />
       </label>
       {cells.length > 0 && (
@@ -82,7 +83,7 @@ export function PasteConnectorPinout({ project, library, gauges, connector, onCa
           </div>
           <div className="dev-paste-actions">
             <span>
-              <strong>{cells.length} rows</strong> · {usable.length} match a pin of {connector.short_id}
+              <strong>{cells.length} rows</strong> · {usable.length} match a pin of {connectorName(connector)}
               {taken > 0 && ` · ${taken} already wired`}
             </span>
             <span className="lib-detail-spacer" />

@@ -93,7 +93,7 @@ export function previewPinoutPaste(project: ProjectData, library: Library, conne
     if (wireText && wireTypeId === null) problems.push(`wire type "${wireText}" not found`);
     const goesTo = cell("goesTo");
     const end = goesTo ? parseEnd(project, library, goesTo) : null;
-    if (goesTo && !end) problems.push(`"${goesTo}" isn't a pin, splice or ground of this project`);
+    if (goesTo && !end) problems.push(`"${goesTo}" isn't a pin, splice or ground of this project, or two have that name`);
     const hasData = fn !== null || goesTo !== null || typeText !== null || wireText !== null || cell("color") !== null;
     return {
       cavityId: hasData ? cavityId : null,

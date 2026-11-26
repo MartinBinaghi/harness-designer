@@ -339,10 +339,12 @@
   line-height: 1.7;
 }
 
+/* El ID después del nombre, más tenue (Martin, 2026-11-26). */
 .lib-used-id {
-  margin-right: 0.35rem;
+  margin-left: 0.35rem;
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-size: 0.85em;
+  color: var(--text-muted);
 }
 
 /* Cara dibujada en Devices: vías con nombre y vía elegida; más grande que en la ficha del conector. */

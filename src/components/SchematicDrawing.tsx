@@ -54,8 +54,8 @@ export function SchematicDrawing({ project, library, keep, maxHeightMm }: { proj
             <g key={b.key}>
               <rect x={b.x} y={b.y} width={BLOCK_WIDTH} height={blockHeight(b)} fill="#fff" stroke="#333" />
               <line x1={b.x} x2={b.x + BLOCK_WIDTH} y1={b.y + BLOCK_HEADER} y2={b.y + BLOCK_HEADER} stroke="#333" />
-              <text x={b.x + 8} y={b.y + 19} fontSize={14} fontWeight={700}>{b.title}</text>
-              <text x={b.x + 8} y={b.y + 36} fontSize={11} fill="#555">{b.subtitle}</text>
+              {/* Impreso, solo el nombre (el ID es interno del programa), centrado en el encabezado. */}
+              <text x={b.x + 8} y={b.y + BLOCK_HEADER / 2 + 5} fontSize={14} fontWeight={700}>{b.title}</text>
               {b.pins.map((p, i) => {
                 const y = b.y + BLOCK_HEADER + i * PIN_ROW;
                 return (
@@ -70,7 +70,7 @@ export function SchematicDrawing({ project, library, keep, maxHeightMm }: { proj
           ) : (
             <g key={b.key}>
               {b.kind === "ground" ? <rect x={b.x} y={b.y + 8} width={12} height={12} fill="#222" /> : <circle cx={b.x + 6} cy={b.y + 14} r={6} fill={b.kind === "component" ? "#fff" : "#222"} stroke="#222" strokeWidth={2} />}
-              <text x={b.x + 16} y={b.y + 18} fontSize={11} fontWeight={700} fontFamily="monospace">{b.title}</text>
+              <text x={b.x + 16} y={b.y + 18} fontSize={11} fontWeight={700}>{b.title}</text>
             </g>
           ),
         )}

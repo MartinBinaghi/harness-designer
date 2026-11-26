@@ -25,7 +25,10 @@ use electrical::{
     check_wire_temperature,
 };
 use loops::check_topology_has_no_loops;
-use names::{check_missing_signal_types, check_mistyped_names, check_wires_without_name};
+use names::{
+    check_missing_signal_types, check_mistyped_names, check_repeated_names,
+    check_wires_without_name,
+};
 use splices::{
     check_gauge_within_splice_range, check_placement_on_segment, check_splices_within_capacity,
 };
@@ -126,6 +129,7 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
         ("Placement on a segment", check_placement_on_segment(data)),
         ("Main connector", check_main_connector(data)),
         ("Pending connectors", check_pending_connectors(data)),
+        ("Repeated names", check_repeated_names(data)),
         (
             "Unused cavities without seal plug",
             check_unused_cavities_without_seal_plug(data, library),

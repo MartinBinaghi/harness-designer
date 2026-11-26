@@ -17,6 +17,10 @@
 import { devicePinName, type Library } from "../model/library.ts";
 import type { ProjectData, WireEnd } from "../model/project";
 import { colorKey } from "./sheets.ts";
+import { componentName, connectorName, groundName, hasName, spliceName } from "./names.ts";
+
+/** El ID, como dato secundario de un bloque: solo si tiene nombre (si no, el título ya es el ID). */
+const idIfNamed = (x: { name: string; short_id: string }) => (hasName(x) ? x.short_id : "");
 
 export const PIN_ROW = 22;
 export const BLOCK_HEADER = 44;
@@ -146,8 +150,8 @@ export function buildSchematic(project: ProjectData, library: Library, showAllPi
         key: `c${c.id}`,
         kind: "connector",
         refId: c.id,
-        title: c.short_id,
-        subtitle: c.name,
+        title: connectorName(c),
+        subtitle: idIfNamed(c),
         column: c.id === mainId ? 0 : 2,
         pins,
         // Con filtro, los pines ocultos no son "sin usar": no se cuentan.
@@ -157,9 +161,9 @@ export function buildSchematic(project: ProjectData, library: Library, showAllPi
         side: null,
       };
     }),
-    ...project.splice_instances.map((s): SchematicBlock => ({ key: `s${s.id}`, kind: "splice", refId: s.id, title: s.short_id, subtitle: s.name, column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
-    ...project.ground_points.map((g): SchematicBlock => ({ key: `g${g.id}`, kind: "ground", refId: g.id, title: g.short_id, subtitle: g.name, column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
-    ...project.component_instances.map((r): SchematicBlock => ({ key: `r${r.id}`, kind: "component", refId: r.id, title: r.short_id, subtitle: r.name, column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
+    ...project.splice_instances.map((s): SchematicBlock => ({ key: `s${s.id}`, kind: "splice", refId: s.id, title: spliceName(s), subtitle: idIfNamed(s), column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
+    ...project.ground_points.map((g): SchematicBlock => ({ key: `g${g.id}`, kind: "ground", refId: g.id, title: groundName(g), subtitle: idIfNamed(g), column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
+    ...project.component_instances.map((r): SchematicBlock => ({ key: `r${r.id}`, kind: "component", refId: r.id, title: componentName(r), subtitle: idIfNamed(r), column: 1, pins: [], hiddenPins: 0, x: 0, y: 0, side: null })),
   ];
   // Un punto de unión sin cables no aporta nada al esquema; con filtro, tampoco un conector sin esos cables.
   const linkedBlocks = new Set(links.flatMap((l) => [l.from.block, l.to.block]));

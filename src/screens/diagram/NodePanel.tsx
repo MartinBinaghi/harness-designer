@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { endLabel, usedCavities } from "../../logic/projectEdit";
+import { connectorName } from "../../logic/names";
 import { ConnectorPartSelect } from "../../components/ConnectorPartSelect";
 import { ConnectorViews } from "../../components/ConnectorViews";
 import type { ProjectData } from "../../model/project";
@@ -102,9 +103,9 @@ export function NodePanel({ project, library, report, nodeId, onClose, onAssign 
   }
 
   return (
-    <div className="dg-panel" role="dialog" aria-label={connector ? `${connector.short_id} pinout` : `Node ${nodeId}`}>
+    <div className="dg-panel" role="dialog" aria-label={connector ? `${connectorName(connector)} pinout` : `Node ${nodeId}`}>
       <div className="dg-panel-head">
-        <span>{connector ? `${connector.short_id} · ${connector.name || "—"}` : `Node ${nodeId}`}</span>
+        <span>{connector ? connectorName(connector) : `Node ${nodeId}`}</span>
         <button className="icon-button" onClick={onClose} title="Close" aria-label="Close">×</button>
       </div>
       <div className="dg-panel-body">{body}</div>

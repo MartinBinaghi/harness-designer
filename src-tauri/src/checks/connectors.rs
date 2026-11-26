@@ -9,7 +9,7 @@ pub(super) fn check_pending_connectors(data: &ProjectData) -> Vec<Finding> {
         .iter()
         .filter(|c| c.status == "pending")
         .map(|c| {
-            warning(format!("Connector {} is marked pending", c.short_id))
+            warning(format!("Connector {} is marked pending", c.label()))
                 .at(FindingTarget::Connector { id: c.id })
         })
         .collect()
@@ -52,7 +52,7 @@ pub(super) fn check_unused_cavities_without_seal_plug(
             (missing > 0).then(|| {
                 warning(format!(
                     "{}: {missing} unused cavit{} without seal plug (set the seal plug of its part in the library)",
-                    connector.short_id,
+                    connector.label(),
                     if missing == 1 { "y" } else { "ies" }
                 ))
                 .at(FindingTarget::Connector { id: connector.id })
@@ -82,7 +82,7 @@ pub(super) fn check_used_cavities_without_contact(
             (missing > 0).then(|| {
                 warning(format!(
                     "{}: no contact for {missing} wired cavit{} (set the contact of its part in the library)",
-                    connector.short_id,
+                    connector.label(),
                     if missing == 1 { "y" } else { "ies" }
                 ))
                 .at(FindingTarget::Connector { id: connector.id })
@@ -108,7 +108,7 @@ pub(super) fn check_adhesive_heatshrink_connector_without_back_diameter(
         .map(|c| {
             warning(format!(
                 "Connector {} uses adhesive heat-shrink but its part has no back diameter loaded",
-                c.short_id
+                c.label()
             ))
             .at(FindingTarget::Connector { id: c.id })
         })
@@ -170,7 +170,7 @@ pub(super) fn check_gauge_within_contact_range(
             if total_mm2 < range_min || total_mm2 > range_max {
                 findings.push(error(format!(
                     "{}: cavity {}'s wire gauge ({total_mm2:.2}mm² total) is outside its contact's range",
-                    connector.short_id, cav.cavity_id
+                    connector.label(), cav.cavity_id
                 )).at(FindingTarget::Connector { id: connector.id }));
             }
         }
@@ -237,7 +237,11 @@ mod tests {
         let library = library_with_wire_def(6.0); // sin connector_defs -> sin medida trasera
         let findings = check_adhesive_heatshrink_connector_without_back_diameter(&data, &library);
         assert_eq!(findings.len(), 1);
-        assert!(findings[0].message.contains("X1"));
+        assert!(
+            findings[0].message.starts_with("Connector A "),
+            "{}",
+            findings[0].message
+        );
     }
 
     #[test]
@@ -279,6 +283,11 @@ mod tests {
         // El cable llega a X1 y a X2, los dos con ese contacto: un error en cada punta.
         assert_eq!(findings.len(), 2);
         assert!(findings.iter().all(|f| f.severity == "error"));
-        assert!(findings[0].message.contains("X1"));
+        // Por el nombre del conector ("A"), no por su ID.
+        assert!(
+            findings[0].message.starts_with("A: cavity"),
+            "{}",
+            findings[0].message
+        );
     }
 }

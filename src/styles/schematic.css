@@ -22,17 +22,20 @@
   justify-content: center;
 }
 
-.sc-block-id {
-  font-family: var(--font-mono);
+/* El nombre identifica el bloque; el ID va después, más tenue (Martin, 2026-11-26). */
+.sc-block-name {
   font-weight: 600;
   font-size: 0.85rem;
-}
-
-.sc-block-name {
-  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.sc-block-id {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .sc-pin {

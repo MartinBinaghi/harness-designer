@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ProjectData } from "../model/project";
 import { partLabel, type Library } from "../model/library";
 import type { CostReport, PinDestinations } from "../model/calc";
-import { assemblyBranches, connectorHeatShrink, coveringRows, cutListGroups, cutListRows, cutPairGroups, labelRows, mergeCutRows, paginatePinout, pinoutRows, pinoutViewMm, terminationRows, toCsv, wireTotals, type CutGrouping, type CutSort } from "../logic/sheets";
+import { assemblyBranches, connectorHeatShrink, coveringRows, cutListGroups, cutListRows, cutPairGroups, labelCsvRows, labelRows, mergeCutRows, paginatePinout, pinoutRows, pinoutViewMm, terminationRows, toCsv, wireTotals, type CutGrouping, type CutSort } from "../logic/sheets";
 import { ConnectorFaceView, MIL } from "../components/ConnectorFaceView";
 import { connectorFace } from "../logic/connectorFace";
 import { useConnectorImage } from "../platform/connectorImages";
@@ -12,6 +12,7 @@ import { AssemblyOverview, BranchFan, branchesWithSheet, WholeHarness } from "..
 import { fileName, pickFileToSave } from "../platform/fileDialogs";
 import { SchematicDrawing } from "../components/SchematicDrawing";
 import { matchWires } from "../logic/schematicLayout";
+import { connectorName } from "../logic/names";
 
 /**
  * Etapa 6: hojas para imprimir o guardar como PDF (diálogo de impresión del
@@ -117,7 +118,7 @@ export default function Print({ project, setProject, library, report, destinatio
     if (!path) return;
     try {
       // BOM al principio: Excel reconoce el UTF-8 (acentos, "·").
-      await invoke("write_text_file", { path, contents: "﻿" + toCsv(["Type", "ID", "Text"], labelRows(project!)) });
+      await invoke("write_text_file", { path, contents: "﻿" + toCsv(["Type", "ID", "Text"], labelCsvRows(project!)) });
       setStatus(`Saved ${fileName(path)}`);
     } catch (err) {
       setStatus(String(err));
@@ -232,7 +233,7 @@ export default function Print({ project, setProject, library, report, destinatio
           return (
             def && (
               <section key={c.id} className="sheet" style={{ width: sheetWidth }}>
-                <SheetHeader project={project} title={`Pinout · ${c.name || c.short_id} (${c.short_id}) · vistas`} />
+                <SheetHeader project={project} title={`Pinout · ${connectorName(c)} · vistas`} />
                 <div className="pinout-views">
                   {(["front", "rear"] as const).map((side) => (
                     <figure key={side}>
@@ -293,10 +294,10 @@ export default function Print({ project, setProject, library, report, destinatio
       <section className="sheet" style={{ width: sheetWidth }}>
         <SheetHeader project={project} title="Label list" />
         <table>
-          <thead><tr><th>Type</th><th>ID</th><th>Text</th></tr></thead>
+          <thead><tr><th>Type</th><th>On</th><th>Text</th></tr></thead>
           <tbody>
-            {labelRows(project).map(([kind, id, text], i) => (
-              <tr key={i}><td>{kind}</td><td className="strong">{id}</td><td>{text}</td></tr>
+            {labelRows(project).map((r, i) => (
+              <tr key={i}><td>{r.kind}</td><td className="strong">{r.on}</td><td>{r.text}</td></tr>
             ))}
           </tbody>
         </table>
@@ -430,7 +431,7 @@ export default function Print({ project, setProject, library, report, destinatio
                       setSkipped(next);
                     }}
                   />
-                  <span className="print-cid">{c.short_id}</span> {c.name}
+                  {connectorName(c)} <span className="print-cid">{c.short_id}</span>
                 </label>
               ))}
             </div>
@@ -518,8 +519,9 @@ function PinoutChunk({ gap, newPage, cont, project, library, connectorId, rows }
   );
   const head = (
     <td rowSpan={span} className="pinout-name">
-      {c.name || c.short_id}
-      <span className="pinout-id">{c.short_id}{cont ? " (cont.)" : ""}</span>
+      {connectorName(c)}
+      {/* Impreso, solo el nombre (Martin, 2026-11-26). */}
+      {cont && <span className="pinout-id">(cont.)</span>}
     </td>
   );
   const connectorCell = (

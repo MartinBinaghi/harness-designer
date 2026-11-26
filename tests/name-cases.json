@@ -1,0 +1,76 @@
+[
+  {
+    "kind": "connector",
+    "name": "Motor",
+    "short_id": "X1",
+    "label": "Motor"
+  },
+  {
+    "kind": "connector",
+    "name": "  Coil 1 ",
+    "short_id": "X14",
+    "label": "Coil 1"
+  },
+  {
+    "kind": "connector",
+    "name": "",
+    "short_id": "X2",
+    "label": "X2"
+  },
+  {
+    "kind": "connector",
+    "name": "   ",
+    "short_id": "X3",
+    "label": "X3"
+  },
+  {
+    "kind": "pin",
+    "name": "Motor",
+    "short_id": "X1",
+    "cavity_id": "EE",
+    "label": "Motor:EE"
+  },
+  {
+    "kind": "pin",
+    "name": "",
+    "short_id": "X2",
+    "cavity_id": "a6",
+    "label": "X2:a6"
+  },
+  {
+    "kind": "splice",
+    "name": "12V+ INJ",
+    "short_id": "SP3",
+    "label": "SP: 12V+ INJ"
+  },
+  {
+    "kind": "splice",
+    "name": " ",
+    "short_id": "SP4",
+    "label": "SP4"
+  },
+  {
+    "kind": "ground",
+    "name": "GND",
+    "short_id": "G1",
+    "label": "GND"
+  },
+  {
+    "kind": "ground",
+    "name": "",
+    "short_id": "G2",
+    "label": "G2"
+  },
+  {
+    "kind": "component",
+    "name": "CAN termination",
+    "short_id": "R1",
+    "label": "CAN termination"
+  },
+  {
+    "kind": "component",
+    "name": "",
+    "short_id": "D1",
+    "label": "D1"
+  }
+]
