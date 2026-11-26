@@ -34,12 +34,13 @@ use splices::{
 };
 use wires::{
     check_bought_cables, check_cut_margin_below_twist_minimum, check_same_net_different_function,
-    check_wires_have_valid_endpoints,
+    check_wires_have_valid_endpoints, check_zero_cut_length,
 };
 
 use crate::model::library::Library;
 use crate::model::project::ProjectData;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// Mismo shape que `Selection` en el frontend (src/model/project.ts): clickear un hallazgo
 /// selecciona el elemento al que se refiere, igual que clickear su fila en
@@ -64,7 +65,17 @@ pub struct Finding {
     /// agrupa, para que lo importante no se pierda entre 30 avisos iguales.
     #[serde(default)]
     pub group: String,
+    /// Si se aceptó en este arnés, la nota de por qué (`ProjectData::accepted_findings`):
+    /// sigue a la vista, pero no cuenta como error ni advertencia.
+    #[serde(default)]
+    pub accepted: Option<String>,
+    /// Si se puede aceptar: todos menos los que impiden guardar (`BROKEN_REFERENCES`).
+    #[serde(default)]
+    pub acceptable: bool,
 }
+
+/// Grupo de los errores que impiden guardar: esos no se pueden aceptar.
+pub const BROKEN_REFERENCES: &str = "Broken references";
 
 impl Finding {
     /// Encadenable: `error(msg).at(FindingTarget::Connector { id })`.
@@ -80,6 +91,8 @@ fn error(message: impl Into<String>) -> Finding {
         message: message.into(),
         target: None,
         group: String::new(),
+        accepted: None,
+        acceptable: false,
     }
 }
 
@@ -89,6 +102,8 @@ fn warning(message: impl Into<String>) -> Finding {
         message: message.into(),
         target: None,
         group: String::new(),
+        accepted: None,
+        acceptable: false,
     }
 }
 
@@ -114,7 +129,7 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
         })
         .collect();
     let groups: Vec<(&str, Vec<Finding>)> = vec![
-        ("Broken references", broken),
+        (BROKEN_REFERENCES, broken),
         ("Topology loops", check_topology_has_no_loops(data)),
         ("Wire ends", check_wires_have_valid_endpoints(data)),
         ("Bought cables", check_bought_cables(data, library)),
@@ -148,6 +163,7 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
             "Missing signal type",
             check_missing_signal_types(data, library),
         ),
+        ("Zero cut length", check_zero_cut_length(data, library)),
         (
             "Cut margin below twist minimum",
             check_cut_margin_below_twist_minimum(data, library),
@@ -182,11 +198,23 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
             check_missing_electrical_data(data, library),
         ),
     ];
+    // Los aceptados en el arnés llevan su nota (salvo los que impiden guardar).
+    let accepted: HashMap<&str, &str> = data
+        .accepted_findings
+        .iter()
+        .map(|a| (a.message.as_str(), a.note.as_str()))
+        .collect();
     groups
         .into_iter()
         .flat_map(|(group, list)| {
+            let accepted = &accepted;
+            let acceptable = group != BROKEN_REFERENCES;
             list.into_iter().map(move |f| Finding {
                 group: group.to_string(),
+                accepted: acceptable
+                    .then(|| accepted.get(f.message.as_str()).map(|n| n.to_string()))
+                    .flatten(),
+                acceptable,
                 ..f
             })
         })
@@ -204,5 +232,52 @@ mod tests {
         let data = empty_project();
         let library = empty_library();
         assert!(run_checks(&data, &library).is_empty());
+    }
+
+    #[test]
+    fn an_accepted_finding_keeps_its_note_until_its_text_changes() {
+        let mut data = segment_with_one_wire();
+        data.connector_instances[0].status = "pending".into();
+        let library = empty_library();
+        let pending = |data: &ProjectData| {
+            run_checks(data, &library)
+                .into_iter()
+                .find(|f| f.group == "Pending connectors")
+                .unwrap()
+        };
+        let finding = pending(&data);
+        assert_eq!(finding.accepted, None);
+        data.accepted_findings
+            .push(crate::model::project::AcceptedFinding {
+                message: finding.message.clone(),
+                note: "pinout comes later".into(),
+            });
+        assert_eq!(
+            pending(&data).accepted.as_deref(),
+            Some("pinout comes later")
+        );
+        // Otro texto (el conector cambió de nombre): vuelve a contar.
+        data.connector_instances[0].name = "Other".into();
+        assert_eq!(pending(&data).accepted, None);
+    }
+
+    #[test]
+    fn a_broken_reference_cant_be_accepted() {
+        let mut data = segment_with_one_wire();
+        data.connector_instances[0].node_id = 999;
+        let library = empty_library();
+        let broken = run_checks(&data, &library)
+            .into_iter()
+            .find(|f| f.group == BROKEN_REFERENCES)
+            .unwrap();
+        data.accepted_findings
+            .push(crate::model::project::AcceptedFinding {
+                message: broken.message.clone(),
+                note: "no".into(),
+            });
+        assert!(run_checks(&data, &library)
+            .iter()
+            .filter(|f| f.group == BROKEN_REFERENCES)
+            .all(|f| f.accepted.is_none() && !f.acceptable));
     }
 }

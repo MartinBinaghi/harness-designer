@@ -167,5 +167,9 @@ pub(crate) fn sample() -> ProjectData {
             drain: true,
             wire_instance_ids: vec![1],
         }],
+        accepted_findings: vec![AcceptedFinding {
+            message: "ECU:1: 10.0 A through its contact, but 0462-201-16141 takes 7.5 A".into(),
+            note: "crimped anyway, tested".into(),
+        }],
     }
 }

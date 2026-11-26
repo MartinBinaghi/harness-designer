@@ -1,8 +1,9 @@
 //! Leer un proyecto del archivo SQLite.
 
 use super::{
-    CableInstance, CavityAssignment, ComponentInstance, ConnectorInstance, GroundPoint, Node,
-    Project, ProjectData, Segment, SpliceInstance, TwistGroup, WireEnd, WireInstance,
+    AcceptedFinding, CableInstance, CavityAssignment, ComponentInstance, ConnectorInstance,
+    GroundPoint, Node, Project, ProjectData, Segment, SpliceInstance, TwistGroup, WireEnd,
+    WireInstance,
 };
 use rusqlite::{params, Connection, Result};
 use std::collections::HashMap;
@@ -260,6 +261,17 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
             .collect::<Result<Vec<_>>>()?;
     }
 
+    let mut accepted_stmt =
+        conn.prepare("SELECT message, note FROM accepted_findings ORDER BY rowid")?;
+    let accepted_findings = accepted_stmt
+        .query_map([], |row| {
+            Ok(AcceptedFinding {
+                message: row.get(0)?,
+                note: row.get(1)?,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
     Ok(ProjectData {
         project,
         nodes,
@@ -271,5 +283,6 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
         wire_instances,
         cable_instances,
         twist_groups,
+        accepted_findings,
     })
 }

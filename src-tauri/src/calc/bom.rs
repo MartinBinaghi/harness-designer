@@ -377,7 +377,7 @@ mod tests {
 
         // Un solo elemento del mazo, con el diámetro del cable entero.
         let d = bundle_diameter_mm(&data, &library, 1);
-        assert!((d - (2.0_f64 * 2.0 / 0.75).sqrt()).abs() < 1e-9, "got {d}");
+        assert!((d - 2.0).abs() < 1e-9, "got {d}");
         // Va solo en el tramo: no se trenza con nada (1000 mm + 10%).
         let cuts = cut_list(&data, &library);
         assert!(

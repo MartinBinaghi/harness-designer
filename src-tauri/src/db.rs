@@ -55,6 +55,7 @@ pub const PROJECT: Format = Format {
         project_v6_to_v7,
         project_v7_to_v8,
         project_v8_to_v9,
+        project_v9_to_v10,
     ],
 };
 
@@ -239,6 +240,18 @@ fn project_v7_to_v8(tx: &Transaction) -> rusqlite::Result<()> {
 fn project_v8_to_v9(tx: &Transaction) -> rusqlite::Result<()> {
     tx.execute_batch(
         "ALTER TABLE project ADD COLUMN ambient_temperature_c REAL NOT NULL DEFAULT 70 CHECK (ambient_temperature_c > -60);",
+    )
+}
+
+/// Errores y avisos de Checks aceptados en el arnés, con una nota (Martin,
+/// 2026-11-26): el 18 AWG crimpado en contactos de 24–20, la punta doblada de
+/// los knock, un termo más holgado a propósito.
+fn project_v9_to_v10(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE accepted_findings (
+            message     TEXT PRIMARY KEY,
+            note        TEXT NOT NULL DEFAULT ''
+        );",
     )
 }
 
@@ -691,6 +704,8 @@ mod tests {
     const PROJECT_SCHEMA_V7: &str = include_str!("../schema/history/project.v7.sql");
     /// Esquema de los proyectos en el formato 8 (fuente por vía, sin release).
     const PROJECT_SCHEMA_V8: &str = include_str!("../schema/history/project.v8.sql");
+    /// Esquema de los proyectos en el formato 9 (temperatura del arnés, sin release).
+    const PROJECT_SCHEMA_V9: &str = include_str!("../schema/history/project.v9.sql");
     /// Esquema de las bibliotecas en el formato 4 (carga eléctrica, sin release).
     const LIBRARY_SCHEMA_V4: &str = include_str!("../schema/history/library.v4.sql");
     const LIBRARY_SCHEMA_V3: &str = include_str!("../schema/history/library.v3.sql");
@@ -1142,6 +1157,29 @@ mod tests {
         );
         drop(conn);
         for p in [format!("{path}.v4.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v9_project_starts_with_no_accepted_findings() {
+        let path = temp_path("v9.harness.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(PROJECT_SCHEMA_V9).unwrap();
+        conn.execute_batch(
+            "INSERT INTO project (id, name, harness_code) VALUES (1, 'Motor', 'MOT-01');",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 9).unwrap();
+        drop(conn);
+
+        let conn = open_project(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), PROJECT.version());
+        let data = project::load(&conn).unwrap();
+        assert!(data.accepted_findings.is_empty());
+        assert_eq!(data.project.name, "Motor");
+        drop(conn);
+        for p in [format!("{path}.v9.bak"), path] {
             let _ = std::fs::remove_file(p);
         }
     }

@@ -55,9 +55,34 @@ fn element_diameters<'a>(
     (seen.len(), diameters)
 }
 
+/// Diámetro del círculo que envuelve `n` círculos iguales de diámetro 1 en su
+/// mejor acomodo (empaquetado de círculos en un círculo), de 1 a 6.
+const FEW_ELEMENTS_ENVELOPE: [f64; 6] = [1.0, 2.0, 2.155, 2.414, 2.701, 3.0];
+
+/// `D_bundle = √(Σdᵢ²/f)` (plan 5.2) desde 7 elementos; con menos, lo que ocupan
+/// uno al lado del otro, que es lo real y la fórmula no da (revisado con Martin el
+/// 2026-11-26 por los termos que le daban "no calza"): dos de 1,26 mm miden 2,52
+/// de ancho y la fórmula daba 2,06; uno solo mide lo que el cable, y la fórmula
+/// daba 1,15 veces más. En 7 las dos coinciden (3 contra 3,06). Con diámetros
+/// distintos, dos se suman y de 3 a 6 se usa el diámetro cuadrático medio, y no
+/// menos que los dos más gruesos juntos.
 fn bundle_diameter(element_diameters_mm: &[f64], fill_factor: f64) -> f64 {
     let sum_sq: f64 = element_diameters_mm.iter().map(|d| d * d).sum();
-    (sum_sq / fill_factor).sqrt()
+    match element_diameters_mm {
+        [] => 0.0,
+        [one] => *one,
+        [a, b] => a + b,
+        few if few.len() <= FEW_ELEMENTS_ENVELOPE.len() => {
+            // Con dos gruesos y otros finos, el cuadrático medio queda corto: al
+            // menos los dos más gruesos uno al lado del otro.
+            let mut sorted = few.to_vec();
+            sorted.sort_by(|a, b| b.total_cmp(a));
+            let two_largest = sorted[0] + sorted[1];
+            (FEW_ELEMENTS_ENVELOPE[few.len() - 1] * (sum_sq / few.len() as f64).sqrt())
+                .max(two_largest)
+        }
+        _ => (sum_sq / fill_factor).sqrt(),
+    }
 }
 
 /// El mazo de un pedazo de segmento: dónde está, cuántos elementos lleva (un
@@ -212,10 +237,11 @@ mod tests {
 
     #[test]
     fn bundle_diameter_matches_the_plan_formula() {
-        // Dos cables de 6mm cada uno, f=0.75 -> sqrt((6^2+6^2)/0.75) = sqrt(96) ≈ 9.798
-        let diameters = [6.0, 6.0];
-        let d = bundle_diameter(&diameters, 0.75);
-        assert!((d - 9.798).abs() < 0.001, "got {d}");
+        // Siete cables de 6mm, f=0.75 -> sqrt(7·36/0.75) = sqrt(336) ≈ 18.330
+        let d = bundle_diameter(&[6.0; 7], 0.75);
+        assert!((d - 18.330).abs() < 0.001, "got {d}");
+        // Dos: uno al lado del otro, 12 mm (la fórmula daba 9,8).
+        assert!((bundle_diameter(&[6.0, 6.0], 0.75) - 12.0).abs() < 1e-9);
     }
 
     #[test]
@@ -272,6 +298,22 @@ mod tests {
         // El par trenzado es lo único en el tramo, pero sus cables siguen la hélice.
         let cut = wire_cut_length(&data, &library, 1).unwrap();
         assert!(cut.length_with_twist_mm > 1000.0);
+    }
+
+    #[test]
+    fn few_wires_take_at_least_the_room_they_fill_side_by_side() {
+        // Dos de 1,26 mm: 2,52 de ancho (la fórmula sola daba 2,06).
+        assert!((bundle_diameter(&[1.26, 1.26], 0.75) - 2.52).abs() < 1e-9);
+        // Tres: 2,155 × d; uno solo, su diámetro.
+        assert!((bundle_diameter(&[1.0, 1.0, 1.0], 0.75) - 2.155).abs() < 1e-9);
+        assert!((bundle_diameter(&[1.5], 0.75) - 1.5).abs() < 1e-9);
+        // Distintos: dos se suman; dos gruesos y uno fino, al menos los dos gruesos
+        // juntos (el cuadrático medio daba 10,6 para [6, 6, 1]).
+        assert!((bundle_diameter(&[3.0, 1.0], 0.75) - 4.0).abs() < 1e-9);
+        assert!((bundle_diameter(&[6.0, 6.0, 1.0], 0.75) - 12.0).abs() < 1e-9);
+        // Siete o más: manda la fórmula (√(7/0,75) ≈ 3,06 > 3).
+        let seven = bundle_diameter(&[1.0; 7], 0.75);
+        assert!((seven - (7.0f64 / 0.75).sqrt()).abs() < 1e-9);
     }
 
     #[test]

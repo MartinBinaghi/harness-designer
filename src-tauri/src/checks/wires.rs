@@ -158,9 +158,91 @@ pub(super) fn check_bought_cables(data: &ProjectData, library: &Library) -> Vec<
     findings
 }
 
+/// Cables que salen con 0 mm de corte sin un largo a mano. En el arnés real
+/// miden algo, así que falta un dato: el largo de algún tramo de su recorrido, o
+/// (sus dos puntas en el mismo lugar, como un splice en el nodo de su conector:
+/// Martin, 2026-11-26, los splices detrás del boot del conector de motor) dónde
+/// está su splice o componente sobre el tramo.
+pub(super) fn check_zero_cut_length(data: &ProjectData, library: &Library) -> Vec<Finding> {
+    crate::calc::cut_list(data, library)
+        .into_iter()
+        .filter(|c| !c.manual && c.cut_length_mm <= 0.0)
+        .filter_map(|c| data.wire_instances.iter().find(|w| w.id == c.wire_id))
+        .map(|w| {
+            let unmeasured: Vec<String> = crate::topology::wire_route(data, w.id)
+                .unwrap_or_default()
+                .iter()
+                .filter(|leg| {
+                    data.segments
+                        .iter()
+                        .any(|s| s.id == leg.segment_id && s.length_mm <= 0.0)
+                })
+                .map(|leg| format!("S{}", leg.segment_id))
+                .collect();
+            let why = if unmeasured.is_empty() {
+                "both its ends are at the same place: place its splice or component on the segment at its real distance, or set its cut length by hand".to_string()
+            } else {
+                format!(
+                    "{} {} no length yet",
+                    unmeasured.join(", "),
+                    if unmeasured.len() == 1 { "has" } else { "have" }
+                )
+            };
+            warning(format!("Wire {} is cut at 0 mm: {why}", w.short_id))
+                .at(FindingTarget::Wire { id: w.id })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wire_to_a_splice_at_its_own_connector_is_cut_at_zero() {
+        let mut data = segment_with_one_wire();
+        let library = library_with_wire_def(1.2);
+        assert!(check_zero_cut_length(&data, &library).is_empty());
+        // De X1:1 a un splice en el mismo nodo que X1: 0 mm.
+        data.splice_instances = vec![SpliceInstance {
+            id: 1,
+            short_id: "SP1".into(),
+            name: String::new(),
+            library_part_id: 1,
+            node_id: Some(data.connector_instances[0].node_id),
+            segment_id: None,
+            offset_from_end_mm: None,
+            offset_from_node_id: None,
+        }];
+        data.wire_instances[0].end_b = WireEnd {
+            kind: "splice".into(),
+            cavity_assignment_id: None,
+            splice_id: Some(1),
+            ground_point_id: None,
+            component_instance_id: None,
+            node_id: None,
+        };
+        let found = check_zero_cut_length(&data, &library);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0]
+            .message
+            .starts_with("Wire W001 is cut at 0 mm: both its ends are at the same place"));
+        // Con un largo a mano, no.
+        data.wire_instances[0].manual_length_mm = Some(40.0);
+        assert!(check_zero_cut_length(&data, &library).is_empty());
+    }
+
+    #[test]
+    fn a_wire_on_a_segment_with_no_length_yet_says_which() {
+        let mut data = segment_with_one_wire();
+        data.segments[0].length_mm = 0.0;
+        let found = check_zero_cut_length(&data, &library_with_wire_def(1.2));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(
+            found[0].message,
+            "Wire W001 is cut at 0 mm: S1 has no length yet"
+        );
+    }
 
     use crate::checks::test_fixtures::*;
     use crate::model::library::{WireDef, WireDefConductor};

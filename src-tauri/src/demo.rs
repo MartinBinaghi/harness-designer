@@ -328,6 +328,7 @@ pub fn sample_project() -> ProjectData {
         ],
         cable_instances: vec![],
         twist_groups: vec![],
+        accepted_findings: vec![],
     }
 }
 

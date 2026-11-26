@@ -141,6 +141,12 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
     ["Materials cost on", a.cost_on_purchased ? "purchased" : "used", b.cost_on_purchased ? "purchased" : "used"],
     ["Spare", spares(before), spares(after)],
   ]);
+  // Errores y avisos aceptados: uno por texto, con su nota.
+  const accepted = (p: ProjectData) => new Map((p.accepted_findings ?? []).map((x) => [x.message, x.note || "(no note)"]));
+  const [acceptedBefore, acceptedAfter] = [accepted(before), accepted(after)];
+  for (const message of [...new Set([...acceptedBefore.keys(), ...acceptedAfter.keys()])].sort(natural)) {
+    harness.push(...fields([[`Accepted: ${message}`, acceptedBefore.get(message), acceptedAfter.get(message)]]));
+  }
 
   const deviceLabel = (id: number | null) => {
     if (id == null) return null;

@@ -253,6 +253,18 @@ pub struct ProjectData {
     pub wire_instances: Vec<WireInstance>,
     pub cable_instances: Vec<CableInstance>,
     pub twist_groups: Vec<TwistGroup>,
+    /// Errores y avisos de Checks aceptados en este arnés (formato 10).
+    #[serde(default)]
+    pub accepted_findings: Vec<AcceptedFinding>,
+}
+
+/// Un error o aviso de Checks que se aceptó, con por qué (Martin, 2026-11-26:
+/// "se crimpa 18 AWG igual"). Se reconoce por su texto exacto: si cambia (otro
+/// valor, otro nombre), vuelve a aparecer y hay que mirarlo de nuevo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AcceptedFinding {
+    pub message: String,
+    pub note: String,
 }
 
 impl ProjectData {
@@ -288,6 +300,7 @@ impl ProjectData {
             wire_instances: vec![],
             cable_instances: vec![],
             twist_groups: vec![],
+            accepted_findings: vec![],
         }
     }
 }

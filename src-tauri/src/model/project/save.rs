@@ -8,6 +8,7 @@ use rusqlite::{params, Connection, Result};
 pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
     let tx = conn.transaction()?;
     for table in [
+        "accepted_findings",
         "twist_group_wires",
         "twist_groups",
         "wire_instances",
@@ -195,6 +196,13 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
                 params![g.id, wire_instance_id],
             )?;
         }
+    }
+
+    for a in &data.accepted_findings {
+        tx.execute(
+            "INSERT OR REPLACE INTO accepted_findings (message, note) VALUES (?1, ?2)",
+            params![a.message, a.note],
+        )?;
     }
 
     tx.commit()

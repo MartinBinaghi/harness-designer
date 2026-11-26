@@ -207,8 +207,8 @@ mod tests {
         library.wire_defs.push(wire_def(100, 9.0, None));
 
         let cut = wire_cut_length(&data, &library, 1).unwrap();
-        // D_bundle de dos cables de 9mm con f=0.75: sqrt(2·81/0.75) ≈ 14.697
-        let expected_d_bundle = (2.0 * 81.0f64 / 0.75).sqrt();
+        // D_bundle de dos cables de 9mm: uno al lado del otro, 18 mm.
+        let expected_d_bundle = 18.0;
         let expected_factor = twist_factor(expected_d_bundle, 120.0);
         let expected_length = 1000.0 * expected_factor;
         assert!((cut.length_with_twist_mm - expected_length).abs() < 0.001);

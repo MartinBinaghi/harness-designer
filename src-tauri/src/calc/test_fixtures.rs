@@ -190,6 +190,7 @@ pub(super) fn one_segment_project(length_mm: f64, twist_pitch_mm: Option<f64>) -
         }],
         cable_instances: vec![],
         twist_groups: vec![],
+        accepted_findings: vec![],
     }
 }
 

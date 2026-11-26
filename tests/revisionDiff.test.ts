@@ -104,4 +104,14 @@ assert.deepEqual(compareProjects(revA, revD, library).find((s) => s.title === "C
   { field: "Pin EE · source", before: "—", after: "source" },
 ]);
 
+// Errores y avisos aceptados: uno nuevo, y después con otra nota.
+const revE = structuredClone(revA);
+revE.accepted_findings = [{ message: "MOTOR:EE: 10.0 A", note: "crimped anyway" }];
+const harnessOf = (d: ReturnType<typeof compareProjects>) => d.find((s) => s.title === "Harness")!.items[0].changes;
+assert.deepEqual(harnessOf(compareProjects(revA, revE, library)), [{ field: "Accepted: MOTOR:EE: 10.0 A", before: "—", after: "crimped anyway" }]);
+const revF = structuredClone(revE);
+revF.accepted_findings = [{ message: "MOTOR:EE: 10.0 A", note: "" }];
+assert.deepEqual(harnessOf(compareProjects(revE, revF, library)), [{ field: "Accepted: MOTOR:EE: 10.0 A", before: "crimped anyway", after: "(no note)" }]);
+assert.deepEqual(harnessOf(compareProjects(revE, revA, library)), [{ field: "Accepted: MOTOR:EE: 10.0 A", before: "crimped anyway", after: "—" }]);
+
 console.log("revision diff: ok");

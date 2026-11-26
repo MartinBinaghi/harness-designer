@@ -145,6 +145,7 @@ Cada tipo de parte extiende `Part`:
 - mano de obra: horas estimadas × valor hora
 - **caída de tensión máxima** desde la fuente hasta cada carga (V; 0,5 por defecto, ver 5.5)
 - **temperatura ambiente** del aire alrededor del arnés en uso (°C; 70 por defecto, el de la FAA, también para el arnés de motor de Martin; formato 9), para la capacidad de los cables (5.5)
+- **errores y avisos aceptados** (formato 10): los de Checks que se saben y están bien para este arnés, cada uno con una nota de por qué (ver 12)
 
 
 **Node** — punto de la topología
@@ -270,6 +271,7 @@ D_bundle = √( Σ dᵢ² / f )
 ```
 - `dᵢ`: diámetro exterior de cada elemento del segmento (cables sueltos; grupos de trenzado y multiconductores como un solo elemento con su propio diámetro)
 - `f`: factor de llenado, configurable. **Valor inicial 0,75**, pendiente de calibrar midiendo bundles reales.
+- **Con menos de 7 elementos** la fórmula da de menos (dos de 1,26 mm miden 2,52 de ancho y daba 2,06; uno solo daba 1,15 veces el cable): se usa lo que ocupan uno al lado del otro, el círculo que los envuelve (1, 2, 2,155, 2,414, 2,701 y 3 veces el diámetro, para 1 a 6; dos distintos se suman, de 3 a 6 con el diámetro cuadrático medio y no menos que los dos más gruesos juntos). En 7 las dos coinciden (revisado con Martin el 2026-11-26).
 - Diámetro final del segmento = D_bundle + 2 × espesor de pared contraído por cada capa de cobertura.
 - Donde hay un splice sobre el segmento, el tramo se parte ahí y vale el **pedazo más grueso**, sin sumar los cables que entran y los que salen: el termo no pasa por el splice, que se hace con los termos ya pasados (Martin, 2026-11-19). Un boot o un molde mide el pedazo que llega a su nodo.
 
@@ -362,7 +364,7 @@ El orden no es obligatorio: un cable hacia un conector inexistente queda marcado
   - pin seleccionado → función, cable(s), extremo opuesto, recorrido por segmentos, **net completa**, referencia externa si sale del arnés. Todo clickeable para navegar.
   - segmento seleccionado → cables que pasan, largo, diámetro estimado (bundle y final con coberturas) y termo sugerido.
   - al final, **los errores y advertencias de Checks de lo seleccionado** (conector, segmento, splice, masa, cable, nodo).
-- **Chequeos**: lista de errores/advertencias, **agrupada por verificación** ("Pending connectors (29)"), con los grupos de errores abiertos y los de advertencias cerrados; click lleva al elemento. Las filas con problemas se marcan en su tabla.
+- **Chequeos**: lista de errores/advertencias, **agrupada por verificación** ("Pending connectors (29)"), con los grupos de errores abiertos y los de advertencias cerrados; click lleva al elemento. Las filas con problemas se marcan en su tabla. Cada uno se puede **aceptar** ("Accept", o "Accept all" en un grupo) con una nota de por qué: queda en la sección **Accepted**, con su nota y "Restore", y no cuenta ni se marca en el diagrama ni en la barra de estado; en el Inspector se ve atenuado, con su nota (ver 12). Los aceptados que ya no aparecen se listan aparte ("No longer found"), para borrarlos: si el mismo texto volviera, se aceptaría solo.
 
 ### 7.4 Etiquetas
 - **Conector**: su nombre descriptivo (ej. "Optica Derecha", "Sensor presión freno").
@@ -497,12 +499,15 @@ El arnés se arma sobre una mesa a partir de un diagrama con medidas (hoy hecho 
 - Ambiente del arnés igual o mayor que la temperatura máxima de un cable con corriente (5.5).
 - Intento de crear un lazo en la topología (se rechaza).
 
+**Aceptados** (Martin, 2026-11-26): un error o aviso que se sabe y está bien para el arnés (el 18 AWG crimpado en contactos de 24–20, la punta doblada de los knock, un termo más holgado) se acepta con una nota y se guarda en el arnés (`accepted_findings`, formato 10). Se reconoce por su **texto exacto**: si cambia (otro valor, otro nombre), vuelve a contar. Los que impiden guardar (referencias rotas) no se pueden aceptar: lo decide el núcleo (`Finding.acceptable`).
+
 **Advertencias**
 - Cavidades sin usar sin tapón (un aviso por conector).
 - Vías con cable sin contacto (el ConnectorDef no tiene contacto cargado; no aplica a los marcados sin contactos aparte).
 - Cables de una misma net con distinta función.
 - **Datos que parecen errores de carga**: en un mismo circuito, un nombre igual a otro salvo por un número ("13V+ WG" entre los "12V+ WG": el que menos se repite, o con empate el que no es del primer cable); cable sin nombre; cable sin tipo de señal cuando se puede sugerir uno (el de los cables con el mismo nombre, si no el del resto de su circuito, si no el que aparece en su nombre). Los que no se pueden adivinar no se avisan.
 - Margen de corte menor al mínimo por trenzado.
+- Cable con 0 mm de corte sin largo a mano: dice si es porque algún tramo de su recorrido todavía no tiene largo, o porque sus dos puntas están en el mismo lugar (un splice en el nodo de su conector).
 - Splice o componente sobre un segmento a más distancia que el largo del tramo (o negativa), o medido desde un nodo que no es punta del tramo.
 - Pin con varios destinos → **sugerir splice** (o validar que entren en el contacto).
 - Conectores o dispositivos en estado **pendiente**.

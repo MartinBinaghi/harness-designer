@@ -207,6 +207,16 @@ export interface Finding {
   target: NonNullable<Selection> | null;
   /** De qué verificación sale ("Pending connectors"…), para agruparlos en Checks. */
   group: string;
+  /** Si se aceptó en este arnés, la nota de por qué: sigue a la vista pero no cuenta. */
+  accepted: string | null;
+  /** Si se puede aceptar (lo decide el núcleo: no los que impiden guardar). */
+  acceptable: boolean;
+}
+
+/** Un error o aviso aceptado en el arnés (formato 10): se reconoce por su texto exacto. */
+export interface AcceptedFinding {
+  message: string;
+  note: string;
 }
 
 export interface ProjectData {
@@ -220,4 +230,5 @@ export interface ProjectData {
   wire_instances: WireInstance[];
   cable_instances: CableInstance[];
   twist_groups: TwistGroup[];
+  accepted_findings: AcceptedFinding[];
 }

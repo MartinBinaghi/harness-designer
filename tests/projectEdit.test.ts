@@ -398,3 +398,18 @@ console.log("project edit: ok");
   assert.ok(auto.get(3)!.x < auto.get(2)!.x && auto.get(3)!.y > auto.get(2)!.y);
   console.log("project edit (segment leaving backward): ok");
 }
+
+// Aceptar errores o avisos de Checks con una nota (Martin, 2026-11-26); aceptar de nuevo cambia la nota.
+{
+  const { acceptFindings, unacceptFinding } = await import("../src/logic/projectEdit.ts");
+  const base = { accepted_findings: [] } as unknown as ProjectData;
+  const one = acceptFindings(base, ["Motor:EE: 10.0 A", "Motor:FF: 10.0 A"], "  crimped anyway  ");
+  assert.deepEqual(one.accepted_findings, [
+    { message: "Motor:EE: 10.0 A", note: "crimped anyway" },
+    { message: "Motor:FF: 10.0 A", note: "crimped anyway" },
+  ]);
+  const again = acceptFindings(one, ["Motor:EE: 10.0 A"], "tested");
+  assert.deepEqual(again.accepted_findings.map((a) => [a.message, a.note]), [["Motor:FF: 10.0 A", "crimped anyway"], ["Motor:EE: 10.0 A", "tested"]]);
+  assert.deepEqual(unacceptFinding(again, "Motor:FF: 10.0 A").accepted_findings.map((a) => a.message), ["Motor:EE: 10.0 A"]);
+  console.log("project edit (accepted findings): ok");
+}

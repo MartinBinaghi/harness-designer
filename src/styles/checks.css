@@ -80,3 +80,61 @@ section {
   font-size: 0.75rem;
   font-weight: 500;
 }
+
+/* Aceptar un hallazgo (Martin, 2026-11-26): un botón chico a la derecha, y los
+   aceptados en su propia sección, con la nota de por qué. */
+.finding-text {
+  flex: 1 1 auto;
+}
+
+.finding-note {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.finding-action {
+  flex: 0 0 auto;
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.finding-action:hover,
+.finding-action:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.finding-accepted {
+  color: var(--text-muted);
+}
+
+.finding-accepted::before {
+  background: var(--border);
+}
+
+.accept-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  font-size: 0.9rem;
+}
+
+.accept-form input {
+  flex: 1 1 18rem;
+  padding: 0.2rem 0.4rem;
+}

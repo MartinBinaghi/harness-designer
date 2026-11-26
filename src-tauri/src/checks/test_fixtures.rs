@@ -52,6 +52,7 @@ pub(super) fn empty_project() -> ProjectData {
         wire_instances: vec![],
         cable_instances: vec![],
         twist_groups: vec![],
+        accepted_findings: vec![],
     }
 }
 

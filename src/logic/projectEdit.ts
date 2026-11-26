@@ -405,6 +405,22 @@ export function wireCategoryPatch(library: Library, wire: WireInstance, signalTy
   return { signal_type_id: signalTypeId, ...(keepManualColor || !suggested ? {} : { color: suggested }) };
 }
 
+/**
+ * Acepta errores o avisos de Checks en el arnés, con una nota de por qué (Martin,
+ * 2026-11-26): siguen a la vista en Checks, pero no cuentan. Los que ya estaban
+ * aceptados toman la nota nueva.
+ */
+export function acceptFindings(project: ProjectData, messages: string[], note: string): ProjectData {
+  const accepting = new Set(messages);
+  const kept = (project.accepted_findings ?? []).filter((a) => !accepting.has(a.message));
+  return { ...project, accepted_findings: [...kept, ...[...accepting].map((message) => ({ message, note: note.trim() }))] };
+}
+
+/** Vuelve a contar un error o aviso aceptado. */
+export function unacceptFinding(project: ProjectData, message: string): ProjectData {
+  return { ...project, accepted_findings: (project.accepted_findings ?? []).filter((a) => a.message !== message) };
+}
+
 // Etiquetas de los extremos de un cable, por nombre ("Motor:EE", "SP: 12V+ INJ",
 // "GND"; logic/names.ts): tablas, diagrama y hojas impresas.
 export function cavityOptions(project: ProjectData): { value: number; label: string }[] {

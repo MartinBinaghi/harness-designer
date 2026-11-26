@@ -256,6 +256,8 @@ export default function App() {
     };
   }, [projectStatus.loaded, projectStatus.revision, libraryStatus.revision]);
   const findings = calc?.findings ?? NO_FINDINGS;
+  // Los aceptados en el arnés siguen en Checks, pero no cuentan ni se marcan en las demás pantallas.
+  const activeFindings = useMemo(() => findings.filter((f) => f.accepted == null), [findings]);
   const report = calc?.report ?? null;
   const gauges = calc?.gauges ?? null;
   const electrical = calc?.electrical ?? null;
@@ -284,8 +286,8 @@ export default function App() {
   }, [treeOpen, inspectorOpen]);
 
   const showPanels = section !== "Library" && section !== "Print" && section !== "Revisions";
-  const errorCount = findings.filter((f) => f.severity === "error").length;
-  const warningCount = findings.filter((f) => f.severity === "warning").length;
+  const errorCount = activeFindings.filter((f) => f.severity === "error").length;
+  const warningCount = activeFindings.filter((f) => f.severity === "warning").length;
   const canUndo = section === "Library" ? libraryStatus.can_undo : projectStatus.can_undo;
   const canRedo = section === "Library" ? libraryStatus.can_redo : projectStatus.can_redo;
   const onUndo = section === "Library" ? undoLibrary : undoProject;
@@ -392,7 +394,7 @@ export default function App() {
                 report={report}
                 projectRevision={projectStatus.revision}
                 library={library}
-                findings={findings}
+                findings={activeFindings}
                 selection={selection}
                 onSelect={setSelection}
               />
@@ -430,7 +432,7 @@ export default function App() {
           </Pane>
           <Pane name="Checks" active={section === "Checks"} visited={visited}>
             {project ? (
-              <Checks project={project} findings={findings} selection={selection} onSelect={setSelection} />
+              <Checks project={project} setProject={setProject} findings={findings} selection={selection} onSelect={setSelection} />
             ) : (
               topology
             )}

@@ -194,6 +194,14 @@ CREATE TABLE IF NOT EXISTS twist_group_wires (
     PRIMARY KEY (twist_group_id, wire_instance_id)
 );
 
+-- Errores y avisos de Checks aceptados en este arnés (formato 10; Martin,
+-- 2026-11-26: "se crimpa 18 AWG igual, probado"): se reconocen por su texto
+-- exacto, así que si el texto cambia (otro valor, otro nombre) el aviso vuelve.
+CREATE TABLE IF NOT EXISTS accepted_findings (
+    message     TEXT PRIMARY KEY,
+    note        TEXT NOT NULL DEFAULT ''
+);
+
 -- Revisiones congeladas (plan 4.2, Revision; formato 6): cada una es una copia
 -- entera del proyecto tal como estaba, guardada como un archivo de proyecto
 -- (SQLite) dentro de este, en el formato del programa que la congeló; al leerla

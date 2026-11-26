@@ -766,8 +766,14 @@ export default function Inspector({ project, setProject, library, selection, onS
         {fields}
         {issues.length > 0 && (
           <ul className="findings inspector-findings">
+            {/* Los aceptados en el arnés, atenuados y con su nota: que se sepa por qué no cuentan. */}
             {issues.map((f, i) => (
-              <li key={i} className={`finding finding-${f.severity}`}>{f.message}</li>
+              <li key={i} className={`finding ${f.accepted == null ? `finding-${f.severity}` : "finding-accepted"}`}>
+                <span className="finding-text">
+                  {f.message}
+                  {f.accepted != null && <span className="finding-note">Accepted{f.accepted ? `: ${f.accepted}` : ""}</span>}
+                </span>
+              </li>
             ))}
           </ul>
         )}

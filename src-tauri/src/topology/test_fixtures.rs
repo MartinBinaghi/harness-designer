@@ -128,6 +128,7 @@ pub(super) fn y_shaped_topology() -> ProjectData {
         wire_instances: vec![],
         cable_instances: vec![],
         twist_groups: vec![],
+        accepted_findings: vec![],
     }
 }
 

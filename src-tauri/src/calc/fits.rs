@@ -325,8 +325,8 @@ mod tests {
         let data = one_segment_project(1000.0, Some(1_000_000.0)); // pitch enorme -> factor ~1, D_bundle solo depende del cable
         let mut library = Library::default();
         library.wire_defs.push(wire_def(100, 6.0, None));
-        // D_bundle de un cable de 6mm con f=0.75: sqrt(36/0.75) ≈ 6.928
-        let d_bundle = (36.0f64 / 0.75).sqrt();
+        // D_bundle de un cable solo de 6mm: 6 mm.
+        let d_bundle = 6.0;
         library.covering_defs = vec![
             covering(1, d_bundle * 0.5, d_bundle * 0.5, 0.3), // contraído no aprieta lo suficiente igual sirve (shrunk<=d_bundle) pero suministrado no entra
             covering(2, d_bundle * 1.2, d_bundle * 0.8, 0.4), // sirve: shrunk<=d_bundle y supplied>=d_bundle*1.1
