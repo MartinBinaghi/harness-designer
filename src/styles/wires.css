@@ -1,0 +1,14 @@
+/* Lista de cables. Los campos de una tabla ocupan su celda (width: 100%), así que
+   no le dan ancho: en una ventana chica, estas columnas quedaban en dos letras.
+   Con un mínimo, la tabla se desplaza y se lee entero a dónde va cada cable. */
+.wires-col-type {
+  min-width: 9rem;
+}
+
+.wires-col-name {
+  min-width: 8rem;
+}
+
+.wires-col-end {
+  min-width: 9.5rem;
+}

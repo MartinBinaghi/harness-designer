@@ -304,6 +304,10 @@ table.cn-pinout {
   font-size: 0.78rem;
 }
 
+.cn-pinout .cn-col-function {
+  min-width: 8rem;
+}
+
 .cn-pinout input[aria-label="Goes to"] {
   min-width: 9rem;
 }

@@ -72,6 +72,10 @@ pub struct Finding {
     /// Si se puede aceptar: todos menos los que impiden guardar (`BROKEN_REFERENCES`).
     #[serde(default)]
     pub acceptable: bool,
+    /// El tipo de señal que se le sugiere al cable de `target` ("Missing signal
+    /// type"): la pestaña Checks lo aplica con un botón.
+    #[serde(default)]
+    pub suggested_signal_type_id: Option<i64>,
 }
 
 /// Grupo de los errores que impiden guardar: esos no se pueden aceptar.
@@ -93,6 +97,7 @@ fn error(message: impl Into<String>) -> Finding {
         group: String::new(),
         accepted: None,
         acceptable: false,
+        suggested_signal_type_id: None,
     }
 }
 
@@ -104,6 +109,7 @@ fn warning(message: impl Into<String>) -> Finding {
         group: String::new(),
         accepted: None,
         acceptable: false,
+        suggested_signal_type_id: None,
     }
 }
 

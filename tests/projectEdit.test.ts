@@ -1,7 +1,7 @@
 // Chequeo de las ediciones del proyecto (diagrama/tablas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
 import { addBranch, addJunction, assignConnector, connectNodes, deleteJunction, deleteNode, deleteSegment, splitSegment, wiresAtJunction } from "../src/logic/projectEdit.ts";
-import type { ProjectData } from "../src/model/project.ts";
+import type { Finding, ProjectData } from "../src/model/project.ts";
 import type { Library } from "../src/model/library.ts";
 
 const node = (id: number, kind: "connector_end" | "breakout") => ({ id, kind, termination: null, termination_library_part_id: null, termination_segment_ids: [] as number[], diagram_x: null, diagram_y: null, adhesive_heatshrink_length_mm: null });
@@ -97,6 +97,12 @@ console.log("project edit: ok");
   assert.deepEqual(wireCategoryPatch(lib, wire("white", 1), 2), { signal_type_id: 2 });
   const patched = patchItem(p, "segments", 1, { length_mm: 999 });
   assert.deepEqual(patched.segments.map((s) => s.length_mm), p.segments.map((s) => (s.id === 1 ? 999 : s.length_mm)));
+  // Las sugerencias de Checks: solo los cables sin tipo, y respetando un color elegido a mano.
+  const { applySuggestedSignalTypes } = await import("../src/logic/projectEdit.ts");
+  const wires = [{ id: 1, ...wire(null, null) }, { id: 2, ...wire("white", null) }, { id: 3, ...wire("black", 2) }, { id: 4, ...wire(null, null) }];
+  const finding = (id: number, type: number | null) => ({ target: { kind: "wire", id }, suggested_signal_type_id: type }) as unknown as Finding;
+  const applied = applySuggestedSignalTypes({ ...p, wire_instances: wires } as ProjectData, lib, [finding(1, 1), finding(2, 1), finding(3, 1), finding(4, null)]);
+  assert.deepEqual(applied.wire_instances.map((w) => [w.id, w.signal_type_id, w.color]), [[1, 1, "violet"], [2, 1, "white"], [3, 2, "black"], [4, null, null]]);
   console.log("project edit (category color, patchItem): ok");
 }
 

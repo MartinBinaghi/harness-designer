@@ -13,6 +13,7 @@ import Checks from "./screens/Checks";
 import Costs from "./screens/Costs";
 import Print from "./screens/Print";
 import Revisions from "./screens/Revisions";
+import Manual from "./screens/manual/Manual";
 import Tree from "./panels/TreePanel";
 import Inspector from "./panels/Inspector";
 import { CloseIcon, MaximizeIcon, MinimizeIcon, PanelIcon, RedoIcon, UndoIcon } from "./components/icons";
@@ -32,7 +33,7 @@ interface LibraryChange {
 import { emptyLibrary } from "./model/library";
 import "./styles/index.css";
 
-const SECTIONS = ["Library", "Topology", "Diagram", "Schematic", "Connectors", "Wires", "Splices", "Checks", "Costs", "Print", "Revisions"] as const;
+const SECTIONS = ["Library", "Topology", "Diagram", "Schematic", "Connectors", "Wires", "Splices", "Checks", "Costs", "Print", "Revisions", "Manual"] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default function App() {
@@ -285,7 +286,7 @@ export default function App() {
     localStorage.setItem("inspectorOpen", String(inspectorOpen));
   }, [treeOpen, inspectorOpen]);
 
-  const showPanels = section !== "Library" && section !== "Print" && section !== "Revisions";
+  const showPanels = section !== "Library" && section !== "Print" && section !== "Revisions" && section !== "Manual";
   const errorCount = activeFindings.filter((f) => f.severity === "error").length;
   const warningCount = activeFindings.filter((f) => f.severity === "warning").length;
   const canUndo = section === "Library" ? libraryStatus.can_undo : projectStatus.can_undo;
@@ -432,7 +433,7 @@ export default function App() {
           </Pane>
           <Pane name="Checks" active={section === "Checks"} visited={visited}>
             {project ? (
-              <Checks project={project} setProject={setProject} findings={findings} selection={selection} onSelect={setSelection} />
+              <Checks project={project} setProject={setProject} library={library} findings={findings} selection={selection} onSelect={setSelection} />
             ) : (
               topology
             )}
@@ -457,6 +458,9 @@ export default function App() {
             ) : (
               topology
             )}
+          </Pane>
+          <Pane name="Manual" active={section === "Manual"} visited={visited}>
+            <Manual onOpen={setSection} />
           </Pane>
         {showPanels && inspectorOpen && <Inspector project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} findings={findings} report={report} electrical={electrical} projectRevision={projectStatus.revision} />}
       </div>

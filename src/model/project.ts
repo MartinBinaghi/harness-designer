@@ -211,6 +211,8 @@ export interface Finding {
   accepted: string | null;
   /** Si se puede aceptar (lo decide el núcleo: no los que impiden guardar). */
   acceptable: boolean;
+  /** El tipo de señal que se le sugiere al cable de `target`, para aplicarlo desde Checks. */
+  suggested_signal_type_id: number | null;
 }
 
 /** Un error o aviso aceptado en el arnés (formato 10): se reconoce por su texto exacto. */

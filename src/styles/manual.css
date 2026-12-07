@@ -1,0 +1,140 @@
+/* Pestaña Manual: índice a la izquierda y los capítulos en una página. */
+
+.manual {
+  display: flex;
+  align-items: flex-start;
+  gap: 2rem;
+}
+
+.manual-index {
+  flex: 0 0 210px;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.manual-index .link-button {
+  text-align: left;
+}
+
+.manual-text {
+  flex: 1;
+  min-width: 0;
+  max-width: 46rem;
+  line-height: 1.55;
+}
+
+.manual article {
+  margin-bottom: 3rem;
+}
+
+.manual h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.35rem;
+}
+
+/* Subtítulo de lectura, no el encabezado en mayúsculas de las tablas. */
+.manual h3 {
+  margin: 1.6rem 0 0.5rem;
+  padding: 0;
+  border: 0;
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+.manual-tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.manual li {
+  margin-bottom: 0.4rem;
+}
+
+.manual-steps > li {
+  margin-bottom: 0.9rem;
+}
+
+/* Lo que se ve en la pantalla, con su nombre exacto. */
+.manual-ui {
+  border-radius: 2px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 0.12em var(--surface-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.manual kbd,
+.manual code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.manual kbd {
+  padding: 0 0.35em;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+}
+
+.manual-note {
+  padding: 0.7rem 0.9rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+}
+
+.manual table {
+  margin: 0.8rem 0;
+  font-family: inherit;
+  font-size: 0.92rem;
+}
+
+.manual td,
+.manual tbody th {
+  padding: 0.45rem 0.7rem;
+  vertical-align: top;
+}
+
+.manual tbody th {
+  width: 9rem;
+  background: none;
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+.manual figure {
+  margin: 1rem 0;
+}
+
+.manual img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.manual figcaption {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.manual dt {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.manual dd {
+  margin: 0.2rem 0 0;
+}

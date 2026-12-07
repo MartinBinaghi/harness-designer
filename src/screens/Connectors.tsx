@@ -320,7 +320,7 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
           <thead>
             <tr>
               <th className="cn-col-pin">Pin</th>
-              <th>Function</th>
+              <th className="cn-col-function">Function</th>
               <th className="cn-col-cat">Category</th>
               <th>Goes to</th>
               <th className="cn-col-wire">Wire</th>

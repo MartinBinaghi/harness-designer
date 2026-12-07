@@ -20,6 +20,13 @@
   padding: 0 0.9rem;
 }
 
+/* Ventana angosta (mínimo: 900 px): las pestañas más juntas, para que entren también los botones de la derecha. */
+@media (max-width: 1080px) {
+  .app > .tabs {
+    gap: 0.65rem;
+  }
+}
+
 /* Fila de controles suelta (rutas, botones de acción, campos de un conector) */
 .toolbar {
   display: flex;

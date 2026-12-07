@@ -216,13 +216,14 @@ pub(super) fn check_missing_signal_types(data: &ProjectData, library: &Library) 
         let Some(t) = type_name.get(&suggestion) else {
             continue;
         };
-        findings.push(
-            warning(format!(
+        findings.push(Finding {
+            suggested_signal_type_id: Some(suggestion),
+            ..warning(format!(
                 "Wire {} has no signal type: {t}? ({why})",
                 w.short_id
             ))
-            .at(FindingTarget::Wire { id: w.id }),
-        );
+            .at(FindingTarget::Wire { id: w.id })
+        });
     }
     findings
 }
@@ -371,17 +372,21 @@ mod tests {
 
     #[test]
     fn a_missing_signal_type_is_suggested_from_same_name_circuit_or_name() {
-        let messages: Vec<String> = check_missing_signal_types(&harness(), &library())
+        let found: Vec<(String, Option<i64>)> = check_missing_signal_types(&harness(), &library())
             .into_iter()
-            .map(|f| f.message)
+            .map(|f| (f.message, f.suggested_signal_type_id))
             .collect();
-        assert_eq!(
-            messages,
-            [
+        let expected = [
+            (
                 "Wire W129 has no signal type: 12V+? (like the rest of its circuit)",
-                "Wire W112 has no signal type: GND? (from its name)",
+                5,
+            ),
+            ("Wire W112 has no signal type: GND? (from its name)", 2),
+            (
                 "Wire W113 has no signal type: signal? (like the other \"INY Cil 1\" wires)",
-            ]
-        );
+                4,
+            ),
+        ];
+        assert_eq!(found, expected.map(|(m, id)| (m.to_string(), Some(id))));
     }
 }

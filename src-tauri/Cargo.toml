@@ -1,6 +1,6 @@
 [package]
 name = "arneses"
-version = "0.1.8"
+version = "0.1.9"
 description = "Harness Designer: motorsport wiring harness design"
 authors = ["Martin Binaghi"]
 edition = "2021"

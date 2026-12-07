@@ -4,7 +4,7 @@
  * nuevo, o un mensaje si la operación no es válida. Sin React, para poder
  * chequearlas con tests/projectEdit.test.ts.
  */
-import type { CableInstance, CavityAssignment, ConnectorInstance, Node, ProjectData, Segment, WireEnd, WireInstance } from "../model/project";
+import type { CableInstance, CavityAssignment, ConnectorInstance, Finding, Node, ProjectData, Segment, WireEnd, WireInstance } from "../model/project";
 import { devicePinName, type Library } from "../model/library.ts";
 import type { GaugeFacts } from "../model/calc";
 import { nodeLabel } from "./nodeLabels.ts";
@@ -403,6 +403,21 @@ export function wireCategoryPatch(library: Library, wire: WireInstance, signalTy
   const keepManualColor = wire.color != null && wire.color !== "" && wire.color !== previousSuggestion;
   const suggested = colorOf(signalTypeId);
   return { signal_type_id: signalTypeId, ...(keepManualColor || !suggested ? {} : { color: suggested }) };
+}
+
+/**
+ * Les pone a los cables el tipo de señal que les sugiere Checks, como si se
+ * eligiera a mano (con su color sugerido). Un cable que ya tiene tipo no se toca.
+ */
+export function applySuggestedSignalTypes(project: ProjectData, library: Library, findings: Finding[]): ProjectData {
+  const suggested = new Map(findings.flatMap((f) => (f.target?.kind === "wire" && f.suggested_signal_type_id !== null ? [[f.target.id, f.suggested_signal_type_id] as const] : [])));
+  return {
+    ...project,
+    wire_instances: project.wire_instances.map((w) => {
+      const type = suggested.get(w.id);
+      return type === undefined || w.signal_type_id !== null ? w : { ...w, ...wireCategoryPatch(library, w, type) };
+    }),
+  };
 }
 
 /**

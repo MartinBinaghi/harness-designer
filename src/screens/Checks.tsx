@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { HelpIcon } from "../components/icons";
+import type { Library } from "../model/library";
 import type { Finding, ProjectData, Selection } from "../model/project";
-import { acceptFindings, unacceptFinding } from "../logic/projectEdit";
+import { acceptFindings, applySuggestedSignalTypes, unacceptFinding } from "../logic/projectEdit";
 
 interface Props {
   project: ProjectData | null;
   setProject: (p: ProjectData) => void;
+  library: Library;
   findings: Finding[];
   selection: Selection;
   onSelect: (s: Selection) => void;
@@ -16,8 +18,9 @@ function isSelected(selection: Selection, target: Finding["target"]): boolean {
 }
 
 const canAccept = (f: Finding) => f.acceptable;
+const hasSuggestion = (f: Finding) => f.suggested_signal_type_id !== null;
 
-export default function Checks({ project, setProject, findings, selection, onSelect }: Props) {
+export default function Checks({ project, setProject, library, findings, selection, onSelect }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   // Lo que se está por aceptar (uno, o todos los de un grupo) y la nota de por qué.
   const [accepting, setAccepting] = useState<{ messages: string[]; what: string } | null>(null);
@@ -47,6 +50,10 @@ export default function Checks({ project, setProject, findings, selection, onSel
     setAccepting(null);
   }
 
+  function applySuggestions(list: Finding[]) {
+    if (project) setProject(applySuggestedSignalTypes(project, library, list));
+  }
+
   function renderFinding(f: Finding, i: number, severityClass: string) {
     const clickable = f.target !== null;
     return (
@@ -59,6 +66,19 @@ export default function Checks({ project, setProject, findings, selection, onSel
           {f.message}
           {f.accepted != null && <span className="finding-note">Accepted{f.accepted ? `: ${f.accepted}` : ""}</span>}
         </span>
+        {f.accepted == null && hasSuggestion(f) && (
+          <button
+            type="button"
+            className="finding-action"
+            title="Give this wire the suggested signal type (and its color, if the wire has none)"
+            onClick={(e) => {
+              e.stopPropagation();
+              applySuggestions([f]);
+            }}
+          >
+            Set {library.signal_types.find((t) => t.id === f.suggested_signal_type_id)?.name}
+          </button>
+        )}
         {f.accepted != null ? (
           <button
             type="button"
@@ -97,10 +117,24 @@ export default function Checks({ project, setProject, findings, selection, onSel
     for (const f of list) groups.set(f.group || f.message, [...(groups.get(f.group || f.message) ?? []), f]);
     return [...groups].map(([title, items]) => {
       const acceptable = items.filter(canAccept);
+      const suggested = items.filter((f) => f.accepted == null && hasSuggestion(f));
       return (
         <details key={title} className="findings-group" open={open || items.some((f) => isSelected(selection, f.target))}>
           <summary>
             {title} <span className="findings-count">{items.length}</span>
+            {suggested.length > 1 && (
+              <button
+                type="button"
+                className="finding-action"
+                title="Give every wire below its suggested signal type (and its color, if it has none)"
+                onClick={(e) => {
+                  e.preventDefault();
+                  applySuggestions(suggested);
+                }}
+              >
+                Set all {suggested.length}
+              </button>
+            )}
             {acceptAll && acceptable.length > 1 && (
               <button
                 type="button"
