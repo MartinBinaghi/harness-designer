@@ -599,6 +599,10 @@ mod tests {
         let lsu49 = def_by_pn(&base, "1 928 404 669");
         assert_eq!(lsu49.cavities.len(), 6);
         assert_eq!(pn(lsu49.contact_part_id), Some("1241379-1"));
+        // La Bosch Kompakt de 3 vías, con su terminal y su tapón.
+        let kompakt = def_by_pn(&base, "1 928 403 966");
+        assert_eq!(pn(kompakt.contact_part_id), Some("1 928 498 056"));
+        assert_eq!(pn(kompakt.seal_plug_part_id), Some("1 928 300 601"));
     }
 
     #[test]

@@ -30,12 +30,12 @@ fn wire_label(w: &WireInstance) -> String {
     }
 }
 
-fn part_number(library: &Library, part_id: i64) -> String {
+fn part_label(library: &Library, part_id: i64) -> String {
     library
         .parts
         .iter()
         .find(|p| p.id == part_id)
-        .map_or_else(|| format!("part #{part_id}"), |p| p.part_number.clone())
+        .map_or_else(|| format!("part #{part_id}"), |p| p.label())
 }
 
 /// Dónde tiene el cable su capacidad, para los mensajes: "in S3 (21 wires, 4
@@ -76,7 +76,7 @@ pub(super) fn check_wire_current(data: &ProjectData, library: &Library) -> Vec<F
     let mut findings = Vec::new();
     for (w, e) in wires_with_report(data, &report) {
         let Some(max) = e.max_current_a else { continue };
-        let wire_type = part_number(library, w.library_part_id);
+        let wire_type = part_label(library, w.library_part_id);
         if let Some(load) = e.load_a.filter(|&a| a > max + EPS) {
             findings.push(
                 error(format!(
@@ -120,7 +120,7 @@ pub(super) fn check_contact_current(data: &ProjectData, library: &Library) -> Ve
             .find(|cav| cav.id == c.cavity_assignment_id)
             .map_or("?", |cav| cav.cavity_id.as_str());
         let where_ = connector.pin_label(pin);
-        let contact = part_number(library, contact);
+        let contact = part_label(library, contact);
         let target = FindingTarget::Connector { id: connector.id };
         if let Some(load) = c.load_a.filter(|&a| a > max + EPS) {
             findings.push(
@@ -293,7 +293,7 @@ pub(super) fn check_wire_temperature(data: &ProjectData, library: &Library) -> V
                 .and_then(|d| d.max_temperature_c)
                 .unwrap_or(f64::NAN);
             let wires = if count == 1 { "1 wire" } else { "wires" };
-            let pn = part_number(library, part);
+            let pn = part_label(library, part);
             let finding = if too_hot {
                 error(format!(
                     "{pn} takes up to {max:.0} °C and the harness ambient is {ambient:.0} °C: {} with current can't run there (keep them away from the heat, or use a wire rated hotter)",
@@ -435,7 +435,7 @@ pub(super) fn check_missing_electrical_data(data: &ProjectData, library: &Librar
             };
             warning(format!(
                 "{} has no {what} in the library: {count} {things} with current can't be checked",
-                part_number(library, part)
+                part_label(library, part)
             ))
             .at(target)
         })

@@ -220,28 +220,44 @@ export function connectorChoices(library: Library): ConnectorChoice[] {
       deviceConnectorId: dc.id,
     })),
   );
-  const housings = library.connector_defs.map((cd) => ({
-    key: choiceKey(cd.part_id, null),
-    label: partLabel(library, cd.part_id),
-    partId: cd.part_id,
-    deviceConnectorId: null,
-  }));
+  // Por nombre: en el orden en que se cargaron, una parte nueva quedaba perdida al final.
+  const housings = library.connector_defs
+    .map((cd) => ({
+      key: choiceKey(cd.part_id, null),
+      label: partLabel(library, cd.part_id),
+      partId: cd.part_id,
+      deviceConnectorId: null,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   return [...devices, ...housings];
 }
 
-/** Nombre del pin del dispositivo en esa vía ("OUT11"), si el conector es de un dispositivo. */
-export function devicePinName(library: Library, deviceConnectorId: number | null, cavityId: string): string | null {
-  if (deviceConnectorId == null) return null;
-  for (const dd of library.device_defs) {
-    const dc = dd.connectors.find((c) => c.id === deviceConnectorId);
-    if (dc) return dc.pins.find((p) => p.cavity_id === cavityId)?.name || null;
-  }
-  return null;
+/** El pin del dispositivo en esa vía, si el conector es de un dispositivo. */
+export function devicePin(library: Library, deviceConnectorId: number | null, cavityId: string) {
+  if (deviceConnectorId == null) return undefined;
+  return library.device_defs
+    .flatMap((dd) => dd.connectors)
+    .find((c) => c.id === deviceConnectorId)
+    ?.pins.find((p) => p.cavity_id === cavityId);
 }
 
-/** Número de parte para mostrar en listas y selects ("—" si no hay parte). */
+/** Su nombre ("OUT11"). */
+export function devicePinName(library: Library, deviceConnectorId: number | null, cavityId: string): string | null {
+  return devicePin(library, deviceConnectorId, cavityId)?.name || null;
+}
+
+/**
+ * Cómo se reconoce una parte: por su número de parte o nombre; si no tiene, por
+ * su descripción. La misma regla que `Part::label` en el núcleo (los dos lados
+ * se prueban con `tests/name-cases.json`).
+ */
+export function partName(part: Pick<Part, "id" | "part_number" | "description">): string {
+  return part.part_number.trim() || part.description?.trim() || `unnamed part #${part.id}`;
+}
+
+/** Nombre de la parte para mostrar en listas y selects ("—" si no hay parte). */
 export function partLabel(library: Library, partId: number | null | undefined): string {
   if (partId == null) return "—";
   const part = library.parts.find((p) => p.id === partId);
-  return part ? part.part_number || `#${partId}` : `#${partId} (not in library)`;
+  return part ? partName(part) : `#${partId} (not in library)`;
 }

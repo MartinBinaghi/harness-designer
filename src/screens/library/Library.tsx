@@ -33,13 +33,28 @@ interface ScreenProps {
   cancelLibraryEdits: () => void;
   /** Manda cualquier edición pendiente al backend ya, sin esperar la pausa de tipeo. */
   flushLibraryEdits: () => Promise<void>;
+  /** Hay cambios que todavía no se guardaron (se guardan solos, tras una pausa de tipeo). */
+  saving: boolean;
+  /** Por qué no se pudo guardar el último cambio, si falló. */
+  saveError: string | null;
   filePath: string;
   setFilePath: (p: string) => void;
   /** Proyecto abierto, para mostrar dónde se usa cada conector. */
   project: ProjectData | null;
 }
 
-export default function LibraryScreen({ library, setLibrary, loadLibrary, cancelLibraryEdits, flushLibraryEdits, filePath, setFilePath, project }: ScreenProps) {
+/** La biblioteca no tiene botón de guardar: acá se ve que lo cargado quedó guardado (o por qué no). */
+function SaveState({ inFile, saving, error }: { inFile: boolean; saving: boolean; error: string | null }) {
+  if (error) return <span className="lib-save lib-save-error" role="alert">{error}</span>;
+  if (!inFile) return <span className="lib-save lib-save-error">Not saved yet: choose a file with “Save as…”</span>;
+  return (
+    <span className="lib-save" title="Everything you change in the library is saved by itself, as you type">
+      {saving ? "Saving…" : "✓ All changes saved"}
+    </span>
+  );
+}
+
+export default function LibraryScreen({ library, setLibrary, loadLibrary, cancelLibraryEdits, flushLibraryEdits, saving, saveError, filePath, setFilePath, project }: ScreenProps) {
   const [status, setStatus] = useState("");
   const [tab, setTab] = useState<Tab>("Connectors");
 
@@ -97,7 +112,7 @@ export default function LibraryScreen({ library, setLibrary, loadLibrary, cancel
     <>
       <section className="toolbar">
         <span className="file-name" title={filePath ? `${filePath} — changes are saved automatically` : undefined}>{filePath ? fileName(filePath) : "No library file"}</span>
-        <span className="hint" style={{ margin: 0 }}>Saved automatically</span>
+        <SaveState inFile={!!filePath} saving={saving} error={saveError} />
         <button className="icon-button" onClick={() => void openLibrary()} title="Open another library…" aria-label="Open library file">
           <FolderIcon />
         </button>

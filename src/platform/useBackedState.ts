@@ -13,6 +13,8 @@ export function useBackedState<T>(initial: T, commit: (value: T) => Promise<void
   const [value, setValue] = useState<T>(initial);
   const timer = useRef<number | undefined>(undefined);
   const pending = useRef<T | null>(null);
+  // Hay una edición que el backend todavía no confirmó.
+  const [saving, setSaving] = useState(false);
 
   const cancelTimer = () => {
     if (timer.current !== undefined) {
@@ -30,6 +32,7 @@ export function useBackedState<T>(initial: T, commit: (value: T) => Promise<void
       const toSend = pending.current;
       pending.current = null;
       await commit(toSend);
+      if (pending.current === null) setSaving(false);
     }
   }, [commit]);
 
@@ -37,6 +40,7 @@ export function useBackedState<T>(initial: T, commit: (value: T) => Promise<void
     (next: T) => {
       setValue(next);
       pending.current = next;
+      setSaving(true);
       cancelTimer();
       timer.current = window.setTimeout(() => void flush(), DEBOUNCE_MS);
     },
@@ -49,6 +53,7 @@ export function useBackedState<T>(initial: T, commit: (value: T) => Promise<void
   const cancel = useCallback(() => {
     cancelTimer();
     pending.current = null;
+    setSaving(false);
   }, []);
 
   // Reemplaza el espejo local sin pasar por `commit` — para cuando el backend
@@ -56,8 +61,9 @@ export function useBackedState<T>(initial: T, commit: (value: T) => Promise<void
   const reset = useCallback((next: T) => {
     cancelTimer();
     pending.current = null;
+    setSaving(false);
     setValue(next);
   }, []);
 
-  return { value, edit, cancel, reset, flush };
+  return { value, edit, cancel, reset, flush, saving };
 }

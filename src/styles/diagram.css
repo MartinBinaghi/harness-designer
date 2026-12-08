@@ -322,71 +322,144 @@
   background: var(--surface);
 }
 
-/* Panel de nodo (doble click): flota sobre el lienzo, a la derecha. */
-.dg-panel {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 10;
-  width: min(560px, calc(100% - 24px));
-  max-height: calc(100% - 24px);
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
+/* Ventana de un nodo (doble clic): asignarle un conector o cargar su pinout. */
+.dg-dialog {
+  width: min(460px, 100vw - 48px);
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
 }
 
-.dg-panel-head {
+.dg-dialog-wide {
+  width: min(1240px, 100vw - 48px);
+}
+
+.dg-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.dg-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 50px);
+}
+
+.dg-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.4rem 0.4rem 0.4rem 0.8rem;
+  padding: 0.35rem 0.4rem 0.35rem 1rem;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 600;
-  font-size: 0.85rem;
 }
 
-.dg-panel-head .icon-button {
-  color: #fff;
-  font-size: 1.1rem;
+/* Blanca sobre el azul del encabezado: con el fondo gris de los demás botones no se veía. */
+.dg-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
 }
 
-.dg-panel-body {
-  padding: 0.6rem 0.8rem;
+.dg-dialog-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dg-dialog-close:hover:not(:disabled) {
+  border-color: currentColor;
+  background: rgb(255 255 255 / 18%);
+  color: inherit;
+}
+
+.dg-dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0.8rem 1rem;
   overflow: auto;
 }
 
-.dg-panel-sub {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-bottom: 0.4rem;
+.dg-dialog-body > .hint {
+  margin: 0 0 0.6rem;
 }
 
-.dg-panel-form {
+.dg-dialog-foot {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.dg-dialog-sub {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* La cara del conector al lado del pinout; en una ventana angosta, arriba. */
+.dg-dialog-connector {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.dg-dialog-connector .connector-views {
+  flex: 0 0 190px;
+  margin: 0;
+}
+
+.dg-dialog-connector .connector-views:empty {
+  display: none;
+}
+
+.dg-dialog-pinout {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  font-size: 0.85rem;
 }
 
-.dg-panel-form label {
+@media (max-width: 1120px) {
+  .dg-dialog-connector {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dg-dialog-connector .connector-views {
+    flex: none;
+    align-self: center;
+  }
+}
+
+.dg-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  font-size: 0.88rem;
+}
+
+.dg-dialog-form label {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
   color: var(--text-muted);
 }
 
-table.dg-pinout {
-  width: 100%;
-  margin: 0;
-  font-size: 0.8rem;
-}
-
-.dg-pin-unused td {
-  color: var(--text-muted);
+.dg-dialog-form .hint {
+  margin: -0.4rem 0 0;
 }
 
 /* Diagrama vacío: cómo empezar. */

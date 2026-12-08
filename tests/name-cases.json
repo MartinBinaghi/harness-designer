@@ -72,5 +72,25 @@
     "name": "",
     "short_id": "D1",
     "label": "D1"
+  },
+  {
+    "kind": "part",
+    "name": "DTM06-3S",
+    "short_id": "16",
+    "description": "DTM 3-way plug",
+    "label": "DTM06-3S"
+  },
+  {
+    "kind": "part",
+    "name": " ",
+    "short_id": "108",
+    "description": " Dash connector ",
+    "label": "Dash connector"
+  },
+  {
+    "kind": "part",
+    "name": "",
+    "short_id": "108",
+    "label": "unnamed part #108"
   }
 ]

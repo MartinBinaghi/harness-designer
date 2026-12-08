@@ -62,6 +62,7 @@ mod tests {
         name: String,
         short_id: String,
         cavity_id: Option<String>,
+        description: Option<String>,
         label: String,
     }
 
@@ -121,6 +122,18 @@ mod tests {
                 }
                 .label()
                 .to_string(),
+                "part" => crate::model::library::Part {
+                    id: c.short_id.parse().unwrap(),
+                    part_number: c.name.clone(),
+                    manufacturer: None,
+                    description: c.description.clone(),
+                    category: "connector".into(),
+                    purchase_unit: "unit".into(),
+                    qty_per_pack: 1.0,
+                    price_usd: None,
+                    price_date: None,
+                }
+                .label(),
                 other => panic!("unknown kind {other}"),
             };
             assert_eq!(label, c.label, "{} {:?} {}", c.kind, c.name, c.short_id);

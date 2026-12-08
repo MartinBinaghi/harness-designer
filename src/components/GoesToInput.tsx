@@ -48,7 +48,8 @@ export function GoesToInput({ initial, choices, onCommit }: { initial: string; c
             if (active >= 0 && found[active]) pick(found[active]);
             else commit();
           }
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && (open || text !== initial)) {
+            e.preventDefault(); // que no cierre también la ventana donde está
             setText(initial);
             setOpen(false);
           }

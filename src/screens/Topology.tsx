@@ -242,10 +242,9 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                           onChange={(e) => updateNode(node.id, { termination_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
                         >
                           <option value="">—</option>
-                          {library.t_mold_defs.map((td) => {
-                            const part = library.parts.find((p) => p.id === td.part_id);
-                            return <option key={td.part_id} value={td.part_id}>{part?.part_number ?? `#${td.part_id}`}</option>;
-                          })}
+                          {library.t_mold_defs.map((td) => (
+                            <option key={td.part_id} value={td.part_id}>{partLabel(library, td.part_id)}</option>
+                          ))}
                         </select>
                       )}
                       {/* El tramo sobre el que va el boot se elige en el Inspector. */}
@@ -318,10 +317,9 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                         onChange={(e) => updateSegment(segment.id, { covering_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
                       >
                         <option value="">—</option>
-                        {library.covering_defs.map((cd) => {
-                          const part = library.parts.find((p) => p.id === cd.part_id);
-                          return <option key={cd.part_id} value={cd.part_id}>{part?.part_number ?? `#${cd.part_id}`}</option>;
-                        })}
+                        {library.covering_defs.map((cd) => (
+                          <option key={cd.part_id} value={cd.part_id}>{partLabel(library, cd.part_id)}</option>
+                        ))}
                       </select>
                     </td>
                     <td>

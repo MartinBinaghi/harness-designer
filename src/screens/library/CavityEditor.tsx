@@ -35,15 +35,21 @@ function insertLabel(code: string): string {
 function generatorDefaults(cavities: ConnectorDef["cavities"]) {
   const first = cavities[0]?.cavity_id ?? "";
   return {
-    count: cavities.length || 1,
+    count: cavities.length,
     numbering: (/^[A-Z]$/.test(first) ? "upper" : /^[a-z]$/.test(first) ? "lower" : "numbers") as Numbering,
     size: cavities[0]?.contact_size ?? "",
   };
 }
 
+function generate(count: number, numbering: Numbering, size: string): ConnectorDef["cavities"] {
+  return cavityIds(Math.min(count, maxWays(numbering)), numbering).map((id) => ({ cavity_id: id, contact_size: size }));
+}
+
+const maxWays = (numbering: Numbering) => (numbering === "numbers" ? 200 : 26);
+
 /**
  * Vías del conector: un generador (cantidad + numeración + tamaño de contacto)
- * para el caso normal, un arreglo de inserto MIL-STD-1560 para los circulares
+ * para el caso normal, que se aplica mientras se escribe, un arreglo de inserto MIL-STD-1560 para los circulares
  * militares, y edición una por una solo para conectores mixtos.
  */
 export function CavityEditor({ cd, onChange: onPatch }: { cd: ConnectorDef; onChange: (patch: Partial<ConnectorDef>) => void }) {
@@ -55,7 +61,10 @@ export function CavityEditor({ cd, onChange: onPatch }: { cd: ConnectorDef; onCh
   // Con vías ya cargadas se muestra solo el resumen; el lápiz abre la edición.
   const [editing, setEditing] = useState(false);
   const open = editing || cd.cavities.length === 0;
-  const maxCount = numbering === "numbers" ? 200 : 26;
+  // Las vías son las que da el generador (o todavía no hay): lo que se cambia en
+  // él se aplica ya, como el resto de la ficha. Si se tocaron a mano o son de un
+  // inserto, se reemplazan recién con "Regenerate".
+  const isGenerated = cd.cavities.length === 0 || JSON.stringify(cd.cavities) === JSON.stringify(generate(count, numbering, size));
 
   function startEditing() {
     const d = generatorDefaults(cd.cavities);
@@ -64,8 +73,14 @@ export function CavityEditor({ cd, onChange: onPatch }: { cd: ConnectorDef; onCh
     setSize(d.size);
     setEditing(true);
   }
-  function generate() {
-    onChange(cavityIds(Math.min(count, maxCount), numbering).map((id) => ({ cavity_id: id, contact_size: size })));
+  function setGenerator(next: { count?: number; numbering?: Numbering; size?: string }) {
+    const g = { count, numbering, size, ...next };
+    setCount(g.count);
+    setNumbering(g.numbering);
+    setSize(g.size);
+    if (!isGenerated) return;
+    setEditing(true); // con la primera vía, el generador no se cierra
+    onChange(generate(g.count, g.numbering, g.size));
   }
   function updateCavity(index: number, patch: Partial<ConnectorDef["cavities"][number]>) {
     onChange(cd.cavities.map((c, i) => (i === index ? { ...c, ...patch } : c)));
@@ -92,22 +107,24 @@ export function CavityEditor({ cd, onChange: onPatch }: { cd: ConnectorDef; onCh
         <>
           <div className="cavity-generator">
             <label>
-              Ways <input type="number" min={1} max={maxCount} value={count} onChange={(e) => setCount(Math.max(1, Number(e.currentTarget.value) || 1))} />
+              Ways <input type="number" min={1} max={maxWays(numbering)} value={count || ""} onChange={(e) => setGenerator({ count: Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)) })} />
             </label>
             <label>
               Numbering{" "}
-              <select value={numbering} onChange={(e) => setNumbering(e.currentTarget.value as Numbering)}>
+              <select value={numbering} onChange={(e) => setGenerator({ numbering: e.currentTarget.value as Numbering })}>
                 {Object.entries(NUMBERING_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
             </label>
             <label>
-              Contact size <input value={size} onChange={(e) => setSize(e.currentTarget.value)} placeholder="e.g. 20" />
+              Contact size <input value={size} onChange={(e) => setGenerator({ size: e.currentTarget.value })} placeholder="e.g. 20" />
             </label>
-            <button onClick={generate} title={cd.cavities.length > 0 ? "Replaces the current cavity list (can be undone)" : undefined}>
-              {cd.cavities.length > 0 ? "Regenerate" : "Generate"}
-            </button>
+            {!isGenerated && (
+              <button onClick={() => onChange(generate(count, numbering, size))} title="Replaces the current cavity list (can be undone)">
+                Regenerate
+              </button>
+            )}
             <label title="Circular MIL-DTL-38999 connectors: shell size + insert arrangement, from MIL-STD-1560C. Replaces the current cavity list.">
               or MIL-STD-1560 insert{" "}
               <select

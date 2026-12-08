@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { componentName, connectorName, groundName, pinName, spliceName } from "../src/logic/names.ts";
+import { partName } from "../src/model/library.ts";
 import type { ComponentInstance, ConnectorInstance, GroundPoint, SpliceInstance } from "../src/model/project.ts";
 
 // Los mismos casos que prueba el núcleo (model/project/names.rs): la regla de los
 // nombres está escrita en los dos lados y así no se separa (Martin, 2026-11-26).
-type Case = { kind: string; name: string; short_id: string; cavity_id?: string; label: string };
+type Case = { kind: string; name: string; short_id: string; cavity_id?: string; description?: string; label: string };
 const cases = JSON.parse(readFileSync(new URL("./name-cases.json", import.meta.url), "utf8")) as Case[];
 assert.ok(cases.length >= 8);
 
@@ -22,7 +23,9 @@ for (const c of cases) {
             ? groundName(item as GroundPoint)
             : c.kind === "component"
               ? componentName(item as ComponentInstance)
-              : assert.fail(`unknown kind ${c.kind}`);
+              : c.kind === "part"
+                ? partName({ id: Number(c.short_id), part_number: c.name, description: c.description ?? null })
+                : assert.fail(`unknown kind ${c.kind}`);
   assert.equal(label, c.label, `${c.kind} ${JSON.stringify(c.name)} ${c.short_id}`);
 }
 

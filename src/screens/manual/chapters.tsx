@@ -106,7 +106,8 @@ export const chapters: Chapter[] = [
           </li>
           <li>
             <strong>Poner los conectores.</strong> Doble clic en cada extremo: se elige la pieza (<U>Part</U>), se le pone el nombre con que se lo reconoce en el
-            taller ("Temp. agua", "Bobina 1") y <U>Assign connector</U>.
+            taller ("Temp. agua", "Bobina 1") y <U>Assign connector</U>. La ventana pasa a mostrar su pinout: se puede cargar ahí mismo, o cerrarla con <U>Done</U> y
+            dejarlo para después.
           </li>
           <li>
             <strong>Elegir el conector principal.</strong> Clic en el nombre del arnés, en el árbol, y en el Inspector <U>Main connector</U>. Desde él se miden las
@@ -149,14 +150,15 @@ export const chapters: Chapter[] = [
         <h3>Cargar un conector</h3>
         <ol>
           <li>
-            <U>Connectors</U> → <U>+ New connector</U>, y arriba el número de parte.
+            <U>Connectors</U> → <U>+ New connector</U>, el número de parte y <U>Add to library</U>. <strong>Si no tiene número de parte, va un nombre</strong>{" "}
+            ("Tablero del cliente"): es con lo que después se lo busca para ponerlo en el arnés.
           </li>
           <li>
             Género (<U>Gender</U>: <U>Male</U> macho, <U>Female</U> hembra) y serie (<U>Series</U>: DT, DTM…). Para las series conocidas el programa dibuja la cara
             del conector.
           </li>
           <li>
-            Las vías, en <U>Cavities</U>: cuántas son (<U>Ways</U>), cómo se numeran y la medida del contacto; después <U>Generate</U>. Los pines van con el nombre
+            Las vías, en <U>Cavities</U>: cuántas son (<U>Ways</U>), cómo se numeran y la medida del contacto. Los pines van con el nombre
             del fabricante, y <strong>la mayúscula importa</strong>: "N" y "n" son dos pines distintos.
           </li>
           <li>
@@ -165,9 +167,16 @@ export const chapters: Chapter[] = [
           </li>
         </ol>
         <p>
+          <strong>No hay que guardar:</strong> lo que se escribe queda guardado solo. Arriba, al lado del nombre del archivo, tiene que decir{" "}
+          <U>✓ All changes saved</U>; si hubo un problema, lo dice ahí en rojo.
+        </p>
+        <p>
           <U>Missing data</U> filtra los conectores a los que les falta algún dato. El precio se puede dejar para después; sin precio, esa pieza no suma al costo.
         </p>
         <h3>Otras partes que se usan seguido</h3>
+        <p>
+          Cada tipo tiene su pestaña, con su botón azul arriba (<U>+ New wire</U>, <U>+ New contact</U>…) para cargar una nueva.
+        </p>
         <table>
           <tbody>
             <tr><th>Wires</th><td>Los tipos de cable. El diámetro exterior (<U>OD</U>) hace falta para calcular el grueso del mazo y el termo.</td></tr>
@@ -201,7 +210,7 @@ export const chapters: Chapter[] = [
             <tr><td>Unir dos nodos</td><td>Arrastrar el <U>+</U> de uno hasta el otro (no se puede cerrar un lazo)</td></tr>
             <tr><td>Abrir un breakout en un tramo</td><td>Clic en el largo del tramo → <U>+ breakout</U>. Parte el largo en dos mitades: hay que corregirlas</td></tr>
             <tr><td>Cambiar un largo</td><td>Doble clic en el largo, escribirlo y <kbd>Enter</kbd></td></tr>
-            <tr><td>Poner un conector, o ver su pinout</td><td>Doble clic en el extremo</td></tr>
+            <tr><td>Poner un conector, o cargar su pinout</td><td>Doble clic en el extremo. Se cierra con <U>Done</U>, la × o un clic afuera</td></tr>
             <tr><td>Mover</td><td>Arrastrar el nodo. <U>Auto layout</U> acomoda todo solo</td></tr>
             <tr><td>Borrar un tramo o un nodo</td><td>Clic y <kbd>Supr</kbd>. Los conectores se borran en <U>Connectors</U>; los splices y masas, en <U>Splices</U></td></tr>
             <tr><td>Ver por dónde pasa un cable</td><td>Elegirlo en otra pestaña (<U>Wires</U>, por ejemplo) y volver: queda resaltado</td></tr>
@@ -234,7 +243,7 @@ export const chapters: Chapter[] = [
       <>
         <p>
           Acá se carga casi todo. A la izquierda se elige el conector; a la derecha está su pinout, <strong>con una fila por pin</strong>. Al escribir en un pin
-          vacío se crea el cable.
+          vacío se crea el cable. Es el mismo pinout que aparece con doble clic en el conector, en <U>Diagram</U>.
         </p>
         <Shot src={connectorsImg} caption="Connectors. Con los dos botones de arriba a la derecha se ocultan el árbol y el Inspector, para tener más lugar." />
         <table>
@@ -501,7 +510,12 @@ export const chapters: Chapter[] = [
       <dl>
         <dt>No encuentro el conector en la lista.</dt>
         <dd>
-          Falta en la biblioteca: se carga en <U>Library</U> → <U>Connectors</U> → <U>+ New connector</U>.
+          Falta en la biblioteca: se carga en <U>Library</U> → <U>Connectors</U> → <U>+ New connector</U>. Si ya se cargó, está con el número de parte o nombre que
+          se le puso; el buscador de <U>Library</U> también mira la descripción.
+        </dd>
+        <dt>Cargué las vías en la biblioteca y el conector del arnés no las tiene.</dt>
+        <dd>
+          Se puso en el arnés antes de cargarlas. En su pinout aparece un aviso: <U>Update the pins</U> lo pone al día, sin perder los cables.
         </dd>
         <dt>Escribo el destino y dice que "isn't a pin, splice, ground or component".</dt>
         <dd>
