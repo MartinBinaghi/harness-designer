@@ -191,6 +191,18 @@ const MIL_20_SOCKET: &[Contact] = &[Contact {
     max_current_a: Some(7.5),
 }];
 
+/// Socket 22D de Deutsch Autosport (AS): número de las listas del kit
+/// AS614-35SN (ProWire, Race Beat), sin hoja de Deutsch a la vista. Rango de
+/// cable y corriente: los del contacto 22D de MIL-DTL-38999, la misma familia.
+const AS_22D_SOCKET: &[Contact] = &[Contact {
+    part_number: "38943-22",
+    manufacturer: "TE / Deutsch",
+    description: "Deutsch Autosport (AS) size 22D crimp socket contact, 28–22 AWG",
+    gauge_min: "28 AWG",
+    gauge_max: "22 AWG",
+    max_current_a: Some(5.0),
+}];
+
 /// Terminales hembra sellados de GT 150 (catálogo Delphi "GT Series", pág. 1.6).
 /// Los sellos de cable (blanco 1,20–1,90 mm, azul 1,86–2,40 mm) no están en el modelo.
 const GT150_SEALED_SOCKETS: &[Contact] = &[
@@ -380,6 +392,27 @@ pub(super) const OTHER_HOUSINGS: &[Housing] = &[
         seal_plug: Some("MS27488-20"),
         without_contacts: false,
     },
+    // El conector del MoTeC SDL (manual del SDL, apéndice N, donde figura como
+    // "AS6-14-35SN"; el número de Deutsch va sin el primer guion). Inserto 14-35
+    // de MIL-STD-1560: 37 vías 22D numeradas 1 a 37. Banda roja = traba N.
+    Housing {
+        part_number: "AS614-35SN",
+        manufacturer: "TE / Deutsch",
+        series: "AS",
+        gender: "female",
+        contact_size: "22D",
+        shell_size: Some("14"),
+        suggested_termination: Some("boot"),
+        cavities: &[
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+            "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
+            "31", "32", "33", "34", "35", "36", "37",
+        ],
+        description: "Deutsch Autosport AS plug, shell 14, insert 14-35, 37 × size 22D socket contacts, N keyway (red band); mates the MoTeC SDL (MoTeC writes it AS6-14-35SN)",
+        contacts: AS_22D_SOCKET,
+        seal_plug: Some("600300-22"),
+        without_contacts: false,
+    },
     // Foto de Martin (2026-11-06): marca Delphi, sello azul y traba lila; 13519047
     // es la GT 150 sellada 3 vías hembra del catálogo, sin codificado USCAR.
     Housing {
@@ -440,6 +473,17 @@ pub(super) const OTHER_HOUSINGS: &[Housing] = &[
     },
 ];
 
+/// Números que tuvieron antes partes de la base: (actual, anterior). Una
+/// biblioteca que tiene la parte con el número viejo ya la tiene: no se le suma
+/// repetida y lo nuevo se enlaza a ella. **Al cambiarle el número a una parte de
+/// la base, agregar acá el anterior**: si no, a las bibliotecas que ya la
+/// recibieron les llega como una parte nueva.
+pub(super) const PREVIOUS_NUMBERS: &[(&str, &str)] = &[
+    ("RING TERMINAL 16mm2 M6", "OJAL 16mm2 M6"),
+    ("M39029/4-110", "M39029/58-360"),
+    ("MS3470A24-61S", "MS3470L24-61S"),
+];
+
 /// Carcasas sueltas que enchufan entre sí: (macho, hembra).
 pub(super) const MATED_HOUSINGS: &[(&str, &str)] = &[("MS3476L24-61P", "MS3470A24-61S")];
 
@@ -478,6 +522,77 @@ pub(super) const SRG_LOOM: &[SrgLoom] = &[
     },
 ];
 
+/// Dispositivos con pinout conocido (pedido de Martin, 2026-12-14): cada uno
+/// con sus conectores (la carcasa del lado del arnés, que tiene que estar en la
+/// base) y el nombre y la función de cada vía.
+pub(super) struct Device {
+    pub(super) part_number: &'static str,
+    pub(super) manufacturer: &'static str,
+    pub(super) description: &'static str,
+    pub(super) connectors: &'static [DeviceConnector],
+}
+
+pub(super) struct DeviceConnector {
+    /// Como lo nombra el fabricante ("A", "B").
+    pub(super) label: &'static str,
+    /// Número de parte de la carcasa del lado del arnés.
+    pub(super) housing: &'static str,
+    /// (vía, nombre, función)
+    pub(super) pins: &'static [(&'static str, &'static str, &'static str)],
+}
+
+/// MoTeC SDL: manual del SDL v1.1 (2008), apéndice M (por número de pin).
+const SDL_PINS: &[(&str, &str, &str)] = &[
+    ("1", "AV5", "Analog Voltage Input 5"),
+    ("2", "AV6", "Analog Voltage Input 6"),
+    ("3", "BAT+", "Battery Positive"),
+    ("4", "BAT-", "Battery Negative"),
+    ("5", "AUX1", "Auxiliary Output 1"),
+    ("6", "AUX2", "Auxiliary Output 2"),
+    ("7", "AUX3", "Auxiliary Output 3"),
+    ("8", "AUX4", "Auxiliary Output 4"),
+    ("9", "USB-GND", "USB Ground (Black + Shield)"),
+    ("10", "USB-VCC", "USB Power (Red)"),
+    ("11", "SW1", "Switch Input 1"),
+    ("12", "SW2", "Switch Input 2"),
+    ("13", "8V", "Sensor 8V"),
+    ("14", "5V", "Sensor 5V"),
+    ("15", "AV1", "Analog Voltage Input 1"),
+    ("16", "AV2", "Analog Voltage Input 2"),
+    ("17", "AV3", "Analog Voltage Input 3"),
+    ("18", "AV4", "Analog Voltage Input 4"),
+    ("19", "AV7", "Analog Voltage Input 7"),
+    ("20", "AV8", "Analog Voltage Input 8"),
+    ("21", "AT1", "Analog Temp Input 1"),
+    ("22", "AT2", "Analog Temp Input 2"),
+    ("23", "SPD1", "Speed Input 1"),
+    ("24", "USB-DM", "USB Data Minus (White)"),
+    ("25", "USB-DP", "USB Data Plus (Green)"),
+    ("26", "SPD2", "Speed Input 2"),
+    ("27", "DIG1", "Digital Input 1"),
+    ("28", "DIG2", "Digital Input 2"),
+    ("29", "LA1-", "Lambda Input Negative"),
+    ("30", "LA1+", "Lambda Input Positive"),
+    ("31", "AT3", "Analog Temp Input 3"),
+    ("32", "AT4", "Analog Temp Input 4"),
+    ("33", "TX", "RS232 Output"),
+    ("34", "RX", "RS232 Input"),
+    ("35", "CAN-LO", "CAN Lo"),
+    ("36", "CAN-HI", "CAN Hi"),
+    ("37", "0V", "Sensor 0V"),
+];
+
+pub(super) const DEVICES: &[Device] = &[Device {
+    part_number: "MOTEC-SDL",
+    manufacturer: "MoTeC",
+    description: "MoTeC SDL dash / logger, one 37-pin connector (pinout from the SDL user manual v1.1, appendix M)",
+    connectors: &[DeviceConnector {
+        label: "A",
+        housing: "AS614-35SN",
+        pins: SDL_PINS,
+    }],
+}];
+
 /// Boots moldeados Raychem del taller (fotos de las bolsas, 2026-11-06). Los
 /// CS-2117 son una variante del 202A…-25-0 que no aparece en el catálogo: se
 /// usan los datos del 202A…-25-0. Rango del lado cable: página de TE de cada
@@ -505,6 +620,18 @@ pub(super) const BOOTS: &[Boot] = &[
         length_mm: 66.8,
         description: "Raychem straight boot, size 42, fluid-resistant elastomer; connector end Ø 17.8–31.0 mm",
         fits: &[("MIL-DTL-26482 II", "20")],
+    },
+    // Plano de TE 202K1XX-XX-0 (rev. 18): cable (J) 7,1 recuperado a 31
+    // suministrado, conector (H) 18,0 a 31, largo (P) 67. El que pide MoTeC para
+    // el conector del SDL; -25 es el elastómero resistente a fluidos, como los A.
+    Boot {
+        part_number: "202K142-25-0",
+        orientation: "straight",
+        cable_min_mm: 7.1,
+        cable_max_mm: 31.0,
+        length_mm: 67.0,
+        description: "Raychem straight lipped boot, size 42, fluid-resistant elastomer; connector end Ø 18.0–31.0 mm",
+        fits: &[("AS", "14")],
     },
     Boot {
         part_number: "202A163-25-CS-2117-0",

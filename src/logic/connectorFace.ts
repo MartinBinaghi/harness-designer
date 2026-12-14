@@ -133,7 +133,8 @@ function family(series: string | null): string | null {
   if (s.includes("SRG14")) return "SRG";
   if (s.includes("THERMOCOUPLE")) return "TC";
   if (s.startsWith("SUPERSEAL")) return "SUPERSEAL";
-  if (/38999|27599|29600/.test(s)) return "MIL";
+  // Deutsch Autosport (AS): los insertos de MIL-DTL-38999.
+  if (/38999|27599|29600/.test(s) || /^(DEUTSCH\s+)?AS$/.test(s)) return "MIL";
   if (/26482/.test(s)) return "MIL26482";
   return null;
 }

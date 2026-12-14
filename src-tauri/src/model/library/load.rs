@@ -275,6 +275,11 @@ pub fn load(conn: &Connection) -> Result<Library> {
         })?
         .collect::<Result<Vec<_>>>()?;
 
+    let base_parts_received = conn
+        .prepare("SELECT part_number FROM base_parts_received ORDER BY part_number")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<Vec<String>>>()?;
+
     Ok(Library {
         parts,
         connector_defs,
@@ -288,5 +293,6 @@ pub fn load(conn: &Connection) -> Result<Library> {
         t_mold_defs,
         component_defs,
         signal_types,
+        base_parts_received,
     })
 }

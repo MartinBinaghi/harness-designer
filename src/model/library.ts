@@ -177,6 +177,8 @@ export interface Library {
   accessory_defs: AccessoryDef[];
   t_mold_defs: TMoldDef[];
   signal_types: SignalType[];
+  /** Números de parte de la biblioteca base que ya recibió (los maneja el núcleo; ver base_library/merge.rs). */
+  base_parts_received: string[];
 }
 
 export function emptyLibrary(): Library {
@@ -193,6 +195,7 @@ export function emptyLibrary(): Library {
     accessory_defs: [],
     t_mold_defs: [],
     signal_types: [],
+    base_parts_received: [],
   };
 }
 

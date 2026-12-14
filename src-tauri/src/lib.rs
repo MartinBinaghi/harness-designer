@@ -82,15 +82,10 @@ fn startup_library(app: AppHandle, state: State<AppState>) -> Result<OpenedLibra
         });
     }
     let mut notice = None;
+    let mut opened = None;
     if let Some(path) = settings::load(&app).library_path {
         match use_library_file(&app, &state, &path, true) {
-            Ok(library) => {
-                return Ok(OpenedLibrary {
-                    library,
-                    path,
-                    notice,
-                })
-            }
+            Ok(library) => opened = Some((library, path)),
             Err(e) => {
                 notice = Some(format!(
                     "Couldn't open the last library ({path}): {e}. Opened the default one for now."
@@ -98,13 +93,65 @@ fn startup_library(app: AppHandle, state: State<AppState>) -> Result<OpenedLibra
             }
         }
     }
-    let path = settings::default_library_path(&app)?;
-    let library = use_library_file(&app, &state, &path, notice.is_none())?;
+    let (library, path) = match opened {
+        Some(opened) => opened,
+        None => {
+            let path = settings::default_library_path(&app)?;
+            (
+                use_library_file(&app, &state, &path, notice.is_none())?,
+                path,
+            )
+        }
+    };
+    let (library, added) = add_new_base_parts(&state, library);
+    let notice = [notice, added].into_iter().flatten().collect::<Vec<_>>();
     Ok(OpenedLibrary {
         library,
         path,
-        notice,
+        notice: (!notice.is_empty()).then(|| notice.join(" ")),
     })
+}
+
+/// Al abrir el programa: las partes de la biblioteca base que esta biblioteca
+/// nunca recibió (las nuevas de una actualización) se suman solas, como una
+/// edición que se puede deshacer. Deshacer saca las partes pero las deja
+/// anotadas como recibidas: no vuelven a sumarse la próxima vez. Devuelve la
+/// biblioteca y el aviso de qué se sumó.
+fn add_new_base_parts(state: &AppState, before: Library) -> (Library, Option<String>) {
+    let (after, added) = base_library::add_new_base_parts(&before);
+    if after == before {
+        return (before, None);
+    }
+    let received_only = Library {
+        base_parts_received: after.base_parts_received.clone(),
+        ..before.clone()
+    };
+    let mut history = state.library.lock().unwrap();
+    *history = History::new(received_only);
+    if !added.is_empty() {
+        history.edit(after.clone());
+    }
+    let save_error = autosave(state, &before, &after);
+    drop(history);
+    let mut notice = match added.len() {
+        0 => String::new(),
+        n => {
+            let shown = added.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+            let more = if n > 5 {
+                format!(" and {} more", n - 5)
+            } else {
+                String::new()
+            };
+            format!(
+                "Added {n} new standard part{} to the library: {shown}{more} (unverified — check each datasheet; to remove them, Ctrl+Z in Library).",
+                if n == 1 { "" } else { "s" }
+            )
+        }
+    };
+    if let Some(error) = save_error {
+        notice = format!("{notice} {error}").trim().to_string();
+    }
+    (after, (!notice.is_empty()).then_some(notice))
 }
 
 #[tauri::command]
@@ -703,4 +750,69 @@ pub fn run() {
                 recovery::on_exit(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_adds_a_new_standard_part_and_undo_keeps_it_out_for_good() {
+        let path = std::env::temp_dir()
+            .join(format!(
+                "harness-test-{}-startup-library.db",
+                std::process::id()
+            ))
+            .to_string_lossy()
+            .into_owned();
+        let _ = std::fs::remove_file(&path);
+        // Una biblioteca con toda la base menos el DT06-2S, que no recibió nunca
+        // (como una parte nueva de esta versión).
+        let mut library = base_library::merge_base_library(&Library::default());
+        let gone = library
+            .parts
+            .iter()
+            .find(|p| p.part_number == "DT06-2S")
+            .unwrap()
+            .id;
+        library.parts.retain(|p| p.id != gone);
+        library.connector_defs.retain(|d| d.part_id != gone);
+        for d in &mut library.connector_defs {
+            if d.counterpart_id == Some(gone) {
+                d.counterpart_id = None;
+            }
+        }
+        library.base_parts_received.retain(|n| n != "DT06-2S");
+        let mut conn = db::library_for_saving(&path).unwrap();
+        model::library::save(&mut conn, &library).unwrap();
+        drop(conn);
+
+        let state = AppState::default();
+        *state.library_path.lock().unwrap() = Some(path.clone());
+        *state.library_in_sync.lock().unwrap() = true;
+        let (opened, notice) = add_new_base_parts(&state, library.clone());
+        assert!(notice
+            .unwrap()
+            .starts_with("Added 1 new standard part to the library: DT06-2S"));
+        let on_file = |p: &str| {
+            let conn = db::open_library(p).unwrap();
+            model::library::load(&conn).unwrap()
+        };
+        assert_eq!(on_file(&path), opened);
+
+        // Deshacer la saca del archivo, pero queda anotada como recibida.
+        let undone = library_step(&state, true);
+        assert_eq!(undone.save_error, None);
+        let file = on_file(&path);
+        assert!(!file.parts.iter().any(|p| p.part_number == "DT06-2S"));
+        assert!(file.base_parts_received.iter().any(|n| n == "DT06-2S"));
+
+        // La próxima vez que se abre el programa no vuelve.
+        let state = AppState::default();
+        *state.library_path.lock().unwrap() = Some(path.clone());
+        *state.library_in_sync.lock().unwrap() = true;
+        let (again, notice) = add_new_base_parts(&state, file.clone());
+        assert_eq!((again, notice), (file, None));
+        let _ = std::fs::remove_file(&path);
+    }
 }

@@ -231,6 +231,10 @@ pub struct Library {
     pub accessory_defs: Vec<AccessoryDef>,
     pub t_mold_defs: Vec<TMoldDef>,
     pub signal_types: Vec<SignalType>,
+    /// Números de parte de la biblioteca base que esta biblioteca ya recibió,
+    /// ordenados (ver `base_library::merge`).
+    #[serde(default)]
+    pub base_parts_received: Vec<String>,
 }
 
 #[cfg(test)]

@@ -192,3 +192,11 @@ CREATE TABLE IF NOT EXISTS connector_def_images (
     data        TEXT NOT NULL,
     PRIMARY KEY (part_id, view)
 );
+
+-- Partes de la biblioteca base que esta biblioteca ya recibió, por número de
+-- parte (formato 6, ver base_library/merge.rs). Al abrir el programa se suman
+-- solas solo las que nunca recibió: así una parte de la base que el usuario
+-- borró o renombró no vuelve con cada actualización.
+CREATE TABLE IF NOT EXISTS base_parts_received (
+    part_number TEXT PRIMARY KEY
+);

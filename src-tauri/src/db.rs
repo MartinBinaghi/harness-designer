@@ -69,6 +69,7 @@ pub const LIBRARY: Format = Format {
         library_v2_to_v3,
         library_v3_to_v4,
         library_v4_to_v5,
+        library_v5_to_v6,
     ],
 };
 
@@ -328,6 +329,14 @@ fn library_v4_to_v5(tx: &Transaction) -> rusqlite::Result<()> {
     // En el archivo migrado las columnas nuevas quedan después de
     // `resistance_mohm_per_m`; el orden no importa (se leen por nombre).
     Ok(())
+}
+
+/// Partes de la base ya recibidas (ver `base_library::merge`). La lista
+/// arranca vacía: la primera vez que se abre el programa, las partes de la base
+/// que la biblioteca ya tiene (por número de parte) se anotan como recibidas y
+/// las que le faltan se suman; desde ahí, solo las nuevas de cada versión.
+fn library_v5_to_v6(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE base_parts_received (part_number TEXT PRIMARY KEY);")
 }
 
 /// Solo para la migración de base (los archivos de la versión 0 vienen en
@@ -709,6 +718,7 @@ mod tests {
     /// Esquema de las bibliotecas en el formato 4 (carga eléctrica, sin release).
     const LIBRARY_SCHEMA_V4: &str = include_str!("../schema/history/library.v4.sql");
     const LIBRARY_SCHEMA_V3: &str = include_str!("../schema/history/library.v3.sql");
+    const LIBRARY_SCHEMA_V5: &str = include_str!("../schema/history/library.v5.sql");
 
     /// Un proyecto como los que había antes del versionado: el esquema de
     /// octubre (con `format_version`, sin nombre de splice ni redondeo) y versión 0.
@@ -1202,6 +1212,30 @@ mod tests {
         assert_eq!(data.project.ambient_temperature_c, 70.0);
         drop(conn);
         for p in [format!("{path}.v8.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v5_library_starts_with_no_base_parts_received() {
+        let path = temp_path("v5-library.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(LIBRARY_SCHEMA_V5).unwrap();
+        conn.execute_batch(
+            "INSERT INTO parts (id, part_number, category, purchase_unit) VALUES (1, 'DT06-2S', 'connector', 'unit');
+             INSERT INTO connector_defs (part_id, gender) VALUES (1, 'female');",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 5).unwrap();
+        drop(conn);
+
+        let conn = open_library(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), LIBRARY.version());
+        let library = crate::model::library::load(&conn).unwrap();
+        assert!(library.base_parts_received.is_empty());
+        assert_eq!(library.connector_defs.len(), 1);
+        drop(conn);
+        for p in [format!("{path}.v5.bak"), path] {
             let _ = std::fs::remove_file(p);
         }
     }

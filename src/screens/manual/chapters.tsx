@@ -178,8 +178,9 @@ export const chapters: Chapter[] = [
           </tbody>
         </table>
         <p>
-          <U>Add standard parts</U> suma las partes estándar que falten (Deutsch DT/DTM/DTP, Superseal, cable M22759/32, termo Raychem…) y completa datos vacíos de
-          las que ya están.
+          Las partes estándar (Deutsch DT/DTM/DTP, Superseal, cable M22759/32, termo Raychem…) <strong>llegan solas</strong>: si una actualización trae partes
+          nuevas, al abrir el programa se suman y abajo aparece cuáles. Si no se quieren, <kbd>Ctrl</kbd>+<kbd>Z</kbd> en <U>Library</U>. Una parte estándar
+          que se borró no vuelve sola; <U>Add standard parts</U> trae todas las que falten y completa datos vacíos de las que ya están.
         </p>
       </>
     ),

@@ -1,12 +1,14 @@
 //! Arma la biblioteca base a partir del catálogo.
 
 use super::catalog::{
-    ATUM, BOOTS, BOOT_OVERLAP_MM, DR_25, FAMILIES, M22759_32, M22759_32_MAX_C, MATED_HOUSINGS,
-    OTHER_HOUSINGS, SRG_LOOM, SUPERSEAL_10, SUPERSEAL_10_CAVITY_PLUG, SUPERSEAL_10_SOCKETS,
+    ATUM, BOOTS, BOOT_OVERLAP_MM, DEVICES, DR_25, FAMILIES, M22759_32, M22759_32_MAX_C,
+    MATED_HOUSINGS, OTHER_HOUSINGS, SRG_LOOM, SUPERSEAL_10, SUPERSEAL_10_CAVITY_PLUG,
+    SUPERSEAL_10_SOCKETS,
 };
 use crate::model::library::{
     AccessoryDef, AccessoryDefConnectorMatch, ConnectorDef, ConnectorDefCavity, ContactDef,
-    CoveringDef, Library, Part, SealPlugDef, WireDef, WireDefConductor,
+    CoveringDef, DeviceDef, DeviceDefConnector, DeviceDefPin, Library, Part, SealPlugDef, WireDef,
+    WireDefConductor,
 };
 
 fn push_part(
@@ -456,6 +458,52 @@ pub fn base_library() -> Library {
             has_adhesive: true,
         });
     }
+    // Los ids de conector y de vía de los dispositivos son de toda la biblioteca.
+    let (mut connector_id, mut pin_id) = (0, 0);
+    for device in DEVICES {
+        let id = push_part(
+            &mut library,
+            device.part_number.into(),
+            device.manufacturer,
+            format!("{} — {unverified}", device.description),
+            "device",
+            "unit",
+        );
+        let connectors = device
+            .connectors
+            .iter()
+            .map(|c| {
+                connector_id += 1;
+                DeviceDefConnector {
+                    id: connector_id,
+                    label: c.label.into(),
+                    connector_def_id: library
+                        .parts
+                        .iter()
+                        .find(|p| p.part_number == c.housing)
+                        .expect("la carcasa de un dispositivo de la base está en la base")
+                        .id,
+                    pins: c
+                        .pins
+                        .iter()
+                        .map(|&(cavity_id, name, function)| {
+                            pin_id += 1;
+                            DeviceDefPin {
+                                id: pin_id,
+                                cavity_id: cavity_id.into(),
+                                name: name.into(),
+                                function: Some(function.into()),
+                            }
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        library.device_defs.push(DeviceDef {
+            part_id: id,
+            connectors,
+        });
+    }
     library
 }
 
@@ -500,6 +548,7 @@ mod tests {
                 + 1
                 + DR_25.len()
                 + ATUM.len()
+                + DEVICES.len()
         );
         let dtm6s = def_by_pn(&base, "DTM06-6S");
         assert_eq!(dtm6s.gender, "female");
@@ -548,6 +597,42 @@ mod tests {
         assert_eq!(def_by_pn(&base, "1J0 973 724").gender, "female");
         assert_eq!(def_by_pn(&base, "1J0 973 733").gender, "female");
         assert_eq!(def_by_pn(&base, "SMPW-K-F").gender, "female");
+    }
+
+    #[test]
+    fn motec_sdl_comes_with_its_37_named_pins_on_the_as_plug() {
+        let base = base_library();
+        let sdl = base
+            .parts
+            .iter()
+            .find(|p| p.part_number == "MOTEC-SDL")
+            .unwrap();
+        let device = base
+            .device_defs
+            .iter()
+            .find(|d| d.part_id == sdl.id)
+            .unwrap();
+        let [connector] = device.connectors.as_slice() else {
+            panic!("el SDL tiene un solo conector");
+        };
+        let housing = def_by_pn(&base, "AS614-35SN");
+        assert_eq!(connector.connector_def_id, housing.part_id);
+        assert_eq!(connector.pins.len(), housing.cavities.len());
+        // Cada vía de la carcasa tiene su nombre (ej. la 15 es AV1).
+        for cavity in &housing.cavities {
+            assert!(connector
+                .pins
+                .iter()
+                .any(|p| p.cavity_id == cavity.cavity_id));
+        }
+        let pin15 = connector.pins.iter().find(|p| p.cavity_id == "15").unwrap();
+        assert_eq!(pin15.name, "AV1");
+        // Con su contacto 22D, su tapón y un boot que calza en la carcasa 14.
+        assert!(housing.contact_part_id.is_some() && housing.seal_plug_part_id.is_some());
+        assert!(base.accessory_defs.iter().any(|a| a
+            .compatible_connectors
+            .iter()
+            .any(|m| m.series == "AS" && m.shell_size == "14")));
     }
 
     #[test]

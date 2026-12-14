@@ -37,20 +37,25 @@ pub fn save(conn: &mut Connection, library: &Library) -> Result<()> {
     // macho, la hembra todavía no está. Las claves foráneas se validan al
     // hacer commit, cuando ya están todas las filas.
     tx.pragma_update(None, "defer_foreign_keys", true)?;
-    for table in PART_TABLES.iter().chain(&["signal_types"]) {
+    for table in PART_TABLES
+        .iter()
+        .chain(&["signal_types", "base_parts_received"])
+    {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
     write_parts(&tx, library, None)?;
     write_signal_types(&tx, library)?;
+    write_base_parts_received(&tx, library)?;
     tx.commit()
 }
 
 /// Qué cambió entre dos estados de la biblioteca: las partes (con todas sus
-/// fichas) y si cambiaron los tipos de señal.
+/// fichas) y si cambiaron los tipos de señal o las partes de la base recibidas.
 #[derive(Debug, Default, PartialEq)]
 pub struct LibraryChanges {
     pub parts: HashSet<i64>,
     pub signal_types: bool,
+    pub base_parts_received: bool,
 }
 
 /// Una parte y todas sus fichas, para comparar dos estados parte por parte.
@@ -104,6 +109,7 @@ pub fn changes(before: &Library, after: &Library) -> LibraryChanges {
             .copied()
             .collect(),
         signal_types: before.signal_types != after.signal_types,
+        base_parts_received: before.base_parts_received != after.base_parts_received,
     }
 }
 
@@ -115,7 +121,7 @@ pub fn save_changes(
     library: &Library,
     changes: &LibraryChanges,
 ) -> Result<()> {
-    if changes.parts.is_empty() && !changes.signal_types {
+    if changes.parts.is_empty() && !changes.signal_types && !changes.base_parts_received {
         return Ok(());
     }
     let tx = conn.transaction()?;
@@ -127,6 +133,10 @@ pub fn save_changes(
     if changes.signal_types {
         tx.execute("DELETE FROM signal_types", [])?;
         write_signal_types(&tx, library)?;
+    }
+    if changes.base_parts_received {
+        tx.execute("DELETE FROM base_parts_received", [])?;
+        write_base_parts_received(&tx, library)?;
     }
     tx.commit()
 }
@@ -363,6 +373,16 @@ fn write_signal_types(tx: &Transaction, library: &Library) -> Result<()> {
     Ok(())
 }
 
+fn write_base_parts_received(tx: &Transaction, library: &Library) -> Result<()> {
+    for part_number in &library.base_parts_received {
+        tx.execute(
+            "INSERT INTO base_parts_received (part_number) VALUES (?1)",
+            [part_number],
+        )?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,6 +581,7 @@ mod tests {
                 name: "5V".into(),
                 default_color: "violeta".into(),
             }],
+            base_parts_received: vec!["DT04-2P".into(), "DT06-2S".into()],
         };
 
         save(&mut conn, &library).unwrap();
@@ -608,6 +629,7 @@ mod tests {
             name: "CAN".into(),
             default_color: "white".into(),
         });
+        after.base_parts_received.push("NEW-1".into());
 
         let changes = changes(&before, &after);
         assert_eq!(
@@ -615,6 +637,7 @@ mod tests {
             HashSet::from([before.connector_defs[0].part_id, gone, new_id])
         );
         assert!(changes.signal_types);
+        assert!(changes.base_parts_received);
         save_changes(&mut conn, &after, &changes).unwrap();
         assert_eq!(load(&conn).unwrap(), after);
         assert_eq!(super::changes(&after, &after), LibraryChanges::default());

@@ -51,6 +51,10 @@ assert.equal(pin.numbering, "standard");
 assert.ok(Math.abs(at(pin, "A").x - 2.54) < 0.01 && Math.abs(at(pin, "A").y + 5.715) < 0.01);
 assert.ok(at(connectorFace(def("MIL-DTL-38999 III", "female", ins, "15"), mil)!, "A").x < 0);
 
+// Deutsch Autosport AS 14-35 (el del MoTeC SDL): el inserto 14-35 de MIL-STD-1560, 37 vías 22D.
+const as1435 = mil["14-35"].map(([id, size]): [string, string] => [String(id), String(size)]);
+assert.equal(connectorFace(def("AS", "female", as1435, "14"), mil)!.cavities.length, 37);
+
 // Sin familia conocida, o con vías que no son 1..n ni A.. en una familia de grilla: no se dibuja.
 assert.equal(connectorFace(def("Amphenol XYZ", "male", ways(4)), mil), null);
 assert.equal(connectorFace(def("DTM", "male", [["1", "20"], ["X", "20"]]), mil), null);

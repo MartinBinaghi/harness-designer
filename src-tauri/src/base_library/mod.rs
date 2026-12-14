@@ -19,4 +19,4 @@ mod test_fixtures;
 /// La base sola (sin sumarla a otra biblioteca): la usan tests de otros módulos.
 #[cfg(test)]
 pub use build::base_library;
-pub use merge::merge_base_library;
+pub use merge::{add_new_base_parts, merge_base_library};
