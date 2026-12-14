@@ -28,6 +28,20 @@ pub struct Part {
     pub price_date: Option<String>,
 }
 
+impl Part {
+    /// Cómo se reconoce: por su número de parte o nombre; si no tiene, por su
+    /// descripción. La misma regla que `partName` en la pantalla (los dos lados
+    /// se prueban con `tests/name-cases.json`).
+    pub fn label(&self) -> String {
+        let description = self.description.as_deref().unwrap_or_default();
+        match (self.part_number.trim(), description.trim()) {
+            ("", "") => format!("unnamed part #{}", self.id),
+            ("", description) => description.to_string(),
+            (part_number, _) => part_number.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectorDefCavity {
     pub cavity_id: String,

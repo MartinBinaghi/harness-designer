@@ -10,7 +10,8 @@ use std::collections::HashMap;
 pub struct BomRow {
     pub library_part_id: i64,
     pub category: String,
-    pub part_number: String,
+    /// Cómo se reconoce la parte (`Part::label`).
+    pub part_name: String,
     /// Cantidad usada: unidades, o metros para partes de tipo "wire".
     pub quantity_needed: f64,
     /// Repuesto (% de la categoría, en unidades enteras si la parte va por unidad).
@@ -59,7 +60,7 @@ fn bom_row(
     Some(BomRow {
         library_part_id: part_id,
         category: part.category.clone(),
-        part_number: part.part_number.clone(),
+        part_name: part.label(),
         quantity_needed,
         spare,
         unit: part.purchase_unit.clone(),
@@ -164,7 +165,7 @@ pub fn bill_of_materials(data: &ProjectData, library: &Library) -> Vec<BomRow> {
     rows.sort_by(|a, b| {
         a.category
             .cmp(&b.category)
-            .then(a.part_number.cmp(&b.part_number))
+            .then(a.part_name.cmp(&b.part_name))
     });
     rows
 }
@@ -324,7 +325,7 @@ mod tests {
         let bom = vec![BomRow {
             library_part_id: 1,
             category: "wire".into(),
-            part_number: "P1".into(),
+            part_name: "P1".into(),
             quantity_needed: 10.0,
             spare: 0.0,
             unit: "meter".into(),

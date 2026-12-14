@@ -152,6 +152,12 @@ assert.equal(gt3.numbering, "datasheet");
 assert.ok(at(gt3, "A").x > at(gt3, "B").x && at(gt3, "B").x > at(gt3, "C").x);
 assert.ok(at(wireSide(gt3), "A").x < 0);
 
+// Bosch Kompakt de 3 vías: en línea, la 1 a la izquierda en la cara de la hembra con la traba arriba (Martin).
+const kompakt = connectorFace(def("Bosch Kompakt", "female", ways(3, "BDK 2.8")), mil)!;
+assert.deepEqual([kompakt.latch, kompakt.numbering], ["top", "datasheet"]);
+assert.ok(at(kompakt, "1").x < at(kompakt, "2").x && at(kompakt, "2").x < at(kompakt, "3").x);
+assert.ok(at(wireSide(kompakt), "1").x > 0);
+
 // Marelli SRG14x, hoja "Loom connectors front view".
 const srgA = connectorFace(def("Marelli SRG14x", "female", ways(105, "SRG signal")), mil)!;
 assert.equal(srgA.cavities.length, 105);

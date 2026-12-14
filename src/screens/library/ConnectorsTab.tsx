@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { partLabel, type ConnectorDef, type Library, type Part } from "../../model/library";
+import { partLabel, partName, type ConnectorDef, type Library, type Part } from "../../model/library";
 import type { ProjectData } from "../../model/project";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
 import { addPart, removePart, setCounterpart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { CavityEditor, contactSizeSummary } from "./CavityEditor";
 import { ConnectorImages } from "./ConnectorImages";
-import { matchesSearch, numberOrNull, type TabProps } from "./shared";
+import { matchesSearch, NewPart, numberOrNull, PartNameField, partSearchFields, scrollIntoList, type TabProps } from "./shared";
 
 /** Parte trasera del conector: redonda (Ø) o rectangular (ancho × alto, el programa usa la diagonal). */
 function BackSizeFields({ cd, onChange }: { cd: ConnectorDef; onChange: (patch: Partial<ConnectorDef>) => void }) {
@@ -64,6 +64,7 @@ function blankConnectorDef(partId: number): ConnectorDef {
 /** Datos que faltan y que algún cálculo o chequeo necesita (punto naranja en la lista). */
 function missingData(cd: ConnectorDef, part: Part): string[] {
   const out: string[] = [];
+  if (!part.part_number.trim()) out.push("no part number or name");
   if (part.price_usd == null) out.push("no price");
   if (cd.cavities.length === 0) out.push("no cavities");
   if (!cd.without_contacts && cd.contact_part_id == null) out.push("no contact");
@@ -96,18 +97,10 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
   const visible = rows.filter(({ cd, part, missing }) => {
     if (seriesFilter && cd.series !== seriesFilter) return false;
     if (onlyMissing && missing.length === 0) return false;
-    return matchesSearch(search, [part.part_number, part.manufacturer, cd.series, cd.shell_size]);
+    return matchesSearch(search, [...partSearchFields(part), cd.series, cd.shell_size]);
   });
   const selected = rows.find((r) => r.cd.part_id === selectedId) ?? visible[0] ?? null;
 
-  function addConnector() {
-    const next = addPart(library, "connector", "connector_defs", blankConnectorDef);
-    setLibrary(next);
-    setSelectedId(next.parts[next.parts.length - 1].id);
-    setSeriesFilter(null);
-    setOnlyMissing(false);
-    setSearch("");
-  }
   function deleteConnector(partId: number) {
     // Una carcasa que usa un dispositivo no se borra: el dispositivo quedaría sin conector.
     const usedBy = library.device_defs.filter((d) => d.connectors.some((c) => c.connector_def_id === partId));
@@ -130,7 +123,19 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
     <section className="lib-master-detail">
       <aside className="lib-list">
         <div className="lib-list-filters">
-          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search part number, series…" aria-label="Search connectors" />
+          <NewPart
+            what="connector"
+            library={library}
+            setLibrary={setLibrary}
+            make={(name) => addPart(library, "connector", name, "connector_defs", blankConnectorDef)}
+            onAdded={(part) => {
+              setSelectedId(part.id);
+              setSeriesFilter(null);
+              setOnlyMissing(false);
+              setSearch("");
+            }}
+          />
+          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search part number, name, series…" aria-label="Search connectors" />
           <div className="filter-chips">
             {chip(`All ${rows.length}`, !seriesFilter && !onlyMissing, () => {
               setSeriesFilter(null);
@@ -144,10 +149,11 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
           {visible.map(({ cd, part, missing }) => (
             <button
               key={cd.part_id}
+              ref={cd.part_id === selected?.cd.part_id ? scrollIntoList : undefined}
               className={cd.part_id === selected?.cd.part_id ? "lib-list-row selected" : "lib-list-row"}
               onClick={() => setSelectedId(cd.part_id)}
             >
-              <span className="lib-list-pn">{part.part_number || "(no part number)"}</span>
+              <span className="lib-list-pn">{partName(part)}</span>
               <span className="lib-gender">{cd.gender === "male" ? "M" : "F"}</span>
               <span className="lib-list-meta">
                 {cd.series ?? "—"} · {cd.cavities.length}-way
@@ -157,9 +163,6 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
             </button>
           ))}
           {visible.length === 0 && <p className="hint lib-list-empty">No connectors match.</p>}
-        </div>
-        <div className="lib-list-footer">
-          <button className="button-ghost-accent" onClick={addConnector}>+ New connector</button>
         </div>
       </aside>
 
@@ -203,13 +206,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
   return (
     <div className="lib-detail">
       <div className="lib-detail-header">
-        <input
-          className="lib-detail-pn"
-          value={part.part_number}
-          onChange={(e) => onPart({ part_number: e.currentTarget.value })}
-          placeholder="part number"
-          aria-label="Part number"
-        />
+        <PartNameField part={part} onPart={onPart} />
         <span className="lib-detail-sub">
           {cd.series ?? "no series"} · {cd.cavities.length}-way · {cd.gender}
           {cd.counterpart_id != null && (

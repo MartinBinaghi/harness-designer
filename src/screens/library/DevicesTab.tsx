@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { partLabel, type ConnectorDef, type DeviceDef, type DeviceDefConnector, type Library, type Part } from "../../model/library";
+import { partLabel, partName, type ConnectorDef, type DeviceDef, type DeviceDefConnector, type Library, type Part } from "../../model/library";
 import milStd1560 from "../../data/mil-std-1560.json";
 import { connectorFace, type MilArrangements } from "../../logic/connectorFace";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
 import { applyPaste, devicePinRows, nextDeviceId, setDevicePin } from "../../logic/devicePins";
 import { addPart, removePart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { PastePinout } from "./PastePinout";
-import { matchesSearch, numberOrNull, type TabProps } from "./shared";
+import { matchesSearch, NewPart, numberOrNull, PartNameField, partSearchFields, scrollIntoList, type TabProps } from "./shared";
 
 /**
  * Dispositivos (PDM, ECU, volante del cliente…): lista + ficha, como
@@ -23,15 +23,9 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
     const part = partById(dd.part_id);
     return part ? [{ dd, part }] : [];
   });
-  const visible = rows.filter(({ part }) => matchesSearch(search, [part.part_number, part.manufacturer, part.description]));
+  const visible = rows.filter(({ part }) => matchesSearch(search, partSearchFields(part)));
   const selected = rows.find((r) => r.dd.part_id === selectedId) ?? visible[0] ?? null;
 
-  function addDevice() {
-    const next = addPart(library, "device", "device_defs", (partId) => ({ part_id: partId, connectors: [] }));
-    setLibrary(next);
-    setSelectedId(next.parts[next.parts.length - 1].id);
-    setSearch("");
-  }
   function deleteDevice(partId: number) {
     const index = visible.findIndex((r) => r.dd.part_id === partId);
     setSelectedId((visible[index + 1] ?? visible[index - 1])?.dd.part_id ?? null);
@@ -42,14 +36,24 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
     <section className="lib-master-detail">
       <aside className="lib-list">
         <div className="lib-list-filters">
+          <NewPart
+            what="device"
+            library={library}
+            setLibrary={setLibrary}
+            make={(name) => addPart(library, "device", name, "device_defs", (partId) => ({ part_id: partId, connectors: [] }))}
+            onAdded={(part) => {
+              setSelectedId(part.id);
+              setSearch("");
+            }}
+          />
           <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search devices" aria-label="Search devices" />
         </div>
         <div className="lib-list-rows">
           {visible.map(({ dd, part }) => {
             const { named, total } = pinCount(library, dd);
             return (
-              <button key={dd.part_id} className={dd.part_id === selected?.dd.part_id ? "lib-list-row selected" : "lib-list-row"} onClick={() => setSelectedId(dd.part_id)}>
-                <span className="lib-list-pn">{part.part_number || "(no part number)"}</span>
+              <button key={dd.part_id} ref={dd.part_id === selected?.dd.part_id ? scrollIntoList : undefined} className={dd.part_id === selected?.dd.part_id ? "lib-list-row selected" : "lib-list-row"} onClick={() => setSelectedId(dd.part_id)}>
+                <span className="lib-list-pn">{partName(part)}</span>
                 <span className="lib-list-count">{named}/{total}</span>
                 <span className="lib-list-meta">
                   {dd.connectors.length === 0 ? "no connectors" : `${dd.connectors.length} connector${dd.connectors.length === 1 ? "" : "s"} · ${dd.connectors.map((c) => c.label || "?").join(", ")}`}
@@ -58,9 +62,6 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
             );
           })}
           {visible.length === 0 && <p className="hint lib-list-empty">{rows.length === 0 ? "No devices yet." : "No devices match."}</p>}
-        </div>
-        <div className="lib-list-footer">
-          <button className="button-ghost-accent" onClick={addDevice}>+ New device</button>
         </div>
       </aside>
 
@@ -150,7 +151,7 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
   return (
     <div className="lib-detail dev-detail">
       <div className="lib-detail-header">
-        <input className="lib-detail-pn" value={part.part_number} onChange={(e) => onPart({ part_number: e.currentTarget.value })} placeholder="part number" aria-label="Part number" />
+        <PartNameField part={part} onPart={onPart} />
         <span className="lib-detail-sub">{dd.connectors.length} connector{dd.connectors.length === 1 ? "" : "s"} · {named}/{total} pins named</span>
         <span className="lib-detail-spacer" />
         <button className="lib-delete" onClick={onDelete}>Delete</button>

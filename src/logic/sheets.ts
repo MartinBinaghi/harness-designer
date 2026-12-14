@@ -77,8 +77,7 @@ export function wireFunction(library: Library, wire: WireInstance): string {
 /** "22 AWG M22759/32" (o el número de parte si no es un cable de la biblioteca). */
 export function wireType(library: Library, wire: WireInstance): string {
   const def = library.wire_defs.find((d) => d.part_id === wire.library_part_id);
-  if (!def) return library.parts.find((p) => p.id === wire.library_part_id)?.part_number ?? "—";
-  return def.spec ? `${def.gauge} ${def.spec}` : def.gauge;
+  return [def?.gauge, def?.spec].filter(Boolean).join(" ") || partLabel(library, wire.library_part_id);
 }
 
 const connectorOf = (project: ProjectData, end: WireEnd) =>
@@ -234,7 +233,7 @@ export function coveringRows(project: ProjectData, library: Library, cuts: Cover
       segmentId: seg.id,
       between: `${nodeName(project, seg.node_a_id)} – ${nodeName(project, seg.node_b_id)}`,
       size: def ? heatShrinkSize(def.supplied_diameter_mm) : "none in library fits",
-      part: def ? (library.parts.find((p) => p.id === def.part_id)?.part_number ?? "") : "",
+      part: def ? partLabel(library, def.part_id) : "",
       suggested: cut.suggested,
       segmentMm: cut.segment_length_mm,
       legsMm: cut.legs_mm,
@@ -249,7 +248,7 @@ export function coveringRows(project: ProjectData, library: Library, cuts: Cover
  * breakouts y las piezas de termo con adhesivo (conector o breakout).
  */
 export function terminationRows(project: ProjectData, library: Library): [where: string, what: string, part: string][] {
-  const part = (id: number | null) => (id == null ? "not chosen" : (library.parts.find((p) => p.id === id)?.part_number ?? `#${id}`));
+  const part = (id: number | null) => (id == null ? "not chosen" : partLabel(library, id));
   const adhesive = (id: number | null, lengthMm: number | null = null) => {
     const def = library.covering_defs.find((c) => c.part_id === id);
     const what = def ? `${heatShrinkSize(def.supplied_diameter_mm)} · ${part(id)}` : part(id);

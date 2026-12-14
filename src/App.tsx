@@ -101,14 +101,16 @@ export default function App() {
   }, []);
   // Cada cambio de la biblioteca se guarda solo en su archivo (backend,
   // autosave). Si no se pudo guardar, se avisa y se recuerda para preguntar al cerrar.
-  const librarySaveFailed = useRef(false);
+  const [librarySaveError, setLibrarySaveError] = useState<string | null>(null);
+  const librarySaveFailed = useRef(false); // al cerrar se lee recién guardado, antes de otro render
   const noteLibrarySave = useCallback((saveError: string | null) => {
     librarySaveFailed.current = saveError !== null;
+    setLibrarySaveError(saveError);
     if (saveError) setAppNotice(saveError);
   }, []);
   const commitLibrary = useCallback(
     async (next: Library) => {
-      noteLibrarySave(await invoke<string | null>("edit_library", { library: next }));
+      noteLibrarySave(await invoke<string | null>("edit_library", { library: next }).catch((e) => `Library changes aren't being saved: ${e}`));
       await refreshLibraryStatus();
     },
     [refreshLibraryStatus, noteLibrarySave],
@@ -379,6 +381,8 @@ export default function App() {
               loadLibrary={loadLibrary}
               cancelLibraryEdits={cancelLibraryEdits}
               flushLibraryEdits={libraryHistory.flush}
+              saving={libraryHistory.saving}
+              saveError={librarySaveError}
               filePath={libraryPath}
               setFilePath={setLibraryPath}
               project={project}
@@ -398,6 +402,9 @@ export default function App() {
                 findings={activeFindings}
                 selection={selection}
                 onSelect={setSelection}
+                destinations={destinations}
+                gauges={gauges}
+                onOpen={setSection}
               />
             ) : (
               topology
@@ -412,7 +419,7 @@ export default function App() {
           </Pane>
           <Pane name="Connectors" active={section === "Connectors"} visited={visited}>
             {project ? (
-              <Connectors project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} report={report} destinations={destinations} gauges={gauges} />
+              <Connectors project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} report={report} destinations={destinations} gauges={gauges} onOpen={setSection} />
             ) : (
               topology
             )}

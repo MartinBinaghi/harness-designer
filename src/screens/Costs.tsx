@@ -1,5 +1,5 @@
 import type { ProjectData, Selection } from "../model/project";
-import type { Library } from "../model/library";
+import { partLabel, type Library } from "../model/library";
 import type { CostReport } from "../model/calc";
 import { endLabel } from "../logic/projectEdit";
 import { connectorName, spliceName } from "../logic/names";
@@ -29,15 +29,11 @@ export default function Costs({ project, library, selection, onSelect, report }:
     return [endLabel(project!, wire.end_a), endLabel(project!, wire.end_b)];
   }
 
-  function partLabel(row: { library_part_id: number; part_number: string }): string {
-    return row.part_number || `#${row.library_part_id}`;
-  }
-
   /** Breakout con boot recto (el resto de los que llegan acá llevan molde en T). */
   const isBoot = (b: { node_id: number }) => project!.nodes.find((n) => n.id === b.node_id)?.termination === "boot_straight";
 
   function libraryPartNumber(id: number): string {
-    return library.parts.find((p) => p.id === id)?.part_number ?? `#${id}`;
+    return partLabel(library, id);
   }
 
   function connectorLabel(id: number): string {
@@ -109,7 +105,7 @@ export default function Costs({ project, library, selection, onSelect, report }:
                 {report.bom.map((row) => (
                   <tr key={row.library_part_id}>
                     <td>{row.category}</td>
-                    <td>{partLabel(row)}</td>
+                    <td>{row.part_name}</td>
                     <td>{row.quantity_needed.toFixed(row.unit === "meter" ? 2 : 0)}</td>
                     <td>{row.spare ? row.spare.toFixed(row.unit === "meter" ? 2 : 0) : "—"}</td>
                     <td>{row.unit}</td>

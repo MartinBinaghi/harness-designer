@@ -9,8 +9,8 @@ import { BLOCK_SIZE, POINT_SIZE, autoLayout, isBlock, rootNodeId } from "../../l
 import { addBranch, assignConnector, connectNodes, deleteNode, deleteSegment, newNode, setSegmentLength, splitSegment } from "../../logic/projectEdit";
 import type { Finding, ProjectData, Selection } from "../../model/project";
 import type { Library } from "../../model/library";
-import type { CostReport, RouteLeg } from "../../model/calc";
-import { NodePanel } from "./NodePanel";
+import type { CostReport, GaugeFacts, PinDestinations, RouteLeg } from "../../model/calc";
+import { NodeDialog } from "./NodeDialog";
 import { edgeTypes, nodeTypes } from "./elements";
 import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type SegmentEdgeData } from "./flowData";
 
@@ -20,7 +20,7 @@ import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type Segm
  * de undo), y la selección es la misma que usan el árbol, las tablas y el
  * inspector. También edita (plan 10.4): ramas nuevas arrastrando desde el "+"
  * de un nodo, largo con doble click en la etiqueta, breakout en un segmento,
- * Supr para borrar, doble click en un conector para asignarlo o ver su pinout.
+ * Supr para borrar, doble click en un conector para asignarlo o cargar su pinout.
  */
 
 interface Props {
@@ -34,9 +34,14 @@ interface Props {
   report: CostReport | null;
   /** Revisión del proyecto en el backend: las consultas de recorrido se rehacen cuando cambia. */
   projectRevision: number;
+  /** "Termina en" de cada vía y calibres: para el pinout del doble clic. */
+  destinations: Map<number, PinDestinations>;
+  gauges: GaugeFacts | null;
+  /** Ir a otra pestaña. */
+  onOpen: (tab: "Library" | "Connectors") => void;
 }
 
-export default function Diagram({ project, setProject, library, findings, selection, onSelect, report, projectRevision }: Props) {
+export default function Diagram({ project, setProject, library, findings, selection, onSelect, report, projectRevision, destinations, gauges, onOpen }: Props) {
   const [distances, setDistances] = useState<Record<string, number> | null>(null);
   const [showDistances, setShowDistances] = useState(false);
   const [highlight, setHighlight] = useState<{ wire: Set<number>; net: Set<number> }>({ wire: new Set(), net: new Set() });
@@ -58,7 +63,7 @@ export default function Diagram({ project, setProject, library, findings, select
     const t = window.setTimeout(() => setNotice(null), 5000);
     return () => window.clearTimeout(t);
   }, [notice]);
-  // Nodo abierto con doble click (asignar conector / ver pinout).
+  // Nodo abierto con doble click (asignar conector / cargar pinout).
   const [openNodeId, setOpenNodeId] = useState<number | null>(null);
 
   // Layout automático solo para los nodos sin posición guardada; se recalcula
@@ -128,6 +133,7 @@ export default function Diagram({ project, setProject, library, findings, select
     function onKeyDown(e: KeyboardEvent) {
       if (!project || !selection || (e.key !== "Delete" && e.key !== "Backspace")) return;
       if (rootRef.current?.closest("[hidden]")) return; // pestaña oculta (otra a la vista)
+      if (document.querySelector("dialog[open]")) return; // ventana de un nodo abierta encima
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       let result: ProjectData | string | null = null;
@@ -383,11 +389,17 @@ export default function Diagram({ project, setProject, library, findings, select
           </ReactFlow>
         )}
         {openNodeId !== null && project.nodes.some((n) => n.id === openNodeId) && (
-          <NodePanel
+          <NodeDialog
             key={openNodeId}
             project={project}
+            setProject={setProject}
             library={library}
             report={report}
+            destinations={destinations}
+            gauges={gauges}
+            selection={selection}
+            onSelect={onSelect}
+            onOpen={onOpen}
             nodeId={openNodeId}
             onClose={() => setOpenNodeId(null)}
             onAssign={(partId, name, deviceConnectorId) => {

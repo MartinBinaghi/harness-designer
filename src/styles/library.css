@@ -49,6 +49,52 @@
   font-size: 0.82rem;
 }
 
+/* Cargar una parte nueva: el botón y, al tocarlo, el nombre con que se la va a buscar. */
+.lib-list-filters .new-part-button {
+  width: 100%;
+}
+
+.new-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.new-part label {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.new-part-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.new-part-repeated {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--error);
+}
+
+/* Si lo cargado en la biblioteca quedó guardado. */
+.lib-save {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.lib-save-error {
+  color: var(--error);
+  font-weight: 600;
+}
+
 /* Biblioteca → Connectors: lista compacta a la izquierda + ficha del elegido. */
 /* Lado a lado siempre (ver .cn-layout en connectors.css: la lista fija no
    puede quedar encima de la ficha). */
@@ -176,11 +222,6 @@
   padding: 0 0.85rem;
 }
 
-.lib-list-footer {
-  padding: 0.75rem;
-  border-top: 1px solid var(--border);
-}
-
 .lib-detail {
   flex: 1 1 0;
   min-width: 0;
@@ -196,21 +237,20 @@
   gap: 0.4rem 0.9rem;
 }
 
+.lib-detail-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
 .lib-detail-pn {
   field-sizing: content;
-  min-width: 10ch;
-  padding: 0.1rem 0.3rem;
-  border-color: transparent;
-  background: transparent;
+  min-width: 14ch;
+  padding: 0.15rem 0.4rem;
+  background: var(--surface);
   font-family: var(--font-mono);
   font-size: 1.3rem;
   font-weight: 600;
-}
-
-.lib-detail-pn:hover,
-.lib-detail-pn:focus {
-  border-color: var(--border);
-  background: var(--surface);
 }
 
 .lib-detail-sub {

@@ -17,6 +17,8 @@
  * - AMP Superseal 1.0 (26 y 34 vías, los del MoTeC PDM30/M1): vista trasera de
  *   la hembra publicada por Corsa Technic (SS10-26S-X, SS10-34S-X); paso 3 mm,
  *   filas a 3,5 / 4 / 3,5 mm (TE 4-1437290-0).
+ * - Bosch Kompakt 1.1a de 3 vías (1 928 403 966): plano Bosch A 928 000 453, vías
+ *   cada 5 mm; la numeración coincide con la que dio Martin.
  * - Marelli SRG 140/141 (conectores A y K del arnés): hoja "SRG14x connectors"
  *   (Loom connectors, front view), comparada con fotos de las piezas.
  *
@@ -130,6 +132,7 @@ function family(series: string | null): string | null {
   if (/^VAG\b/.test(s)) return "VAG";
   if (/^MINI\s*TIMER/.test(s)) return "MINITIMER";
   if (/^GT\s*150/.test(s)) return "GT150";
+  if (/^BOSCH\s*KOMPAKT/.test(s)) return "KOMPAKT";
   if (s.includes("SRG14")) return "SRG";
   if (s.includes("THERMOCOUPLE")) return "TC";
   if (s.startsWith("SUPERSEAL")) return "SUPERSEAL";
@@ -158,6 +161,11 @@ export function connectorFace(def: ConnectorDef, mil: MilArrangements): Connecto
     // derecha (dato de Martin, 3 vías).
     const face = inlineFace(def, "hull");
     return face && { ...face, cavities: mirror(face.cavities), numbering: def.cavities.length === 3 ? "datasheet" : "inferred" };
+  }
+  if (fam === "KOMPAKT") {
+    // Cara de acople de la hembra con la traba arriba: 1 a la izquierda (Martin, y plano Bosch).
+    const face = inlineFace(def, "hull");
+    return face && { ...face, numbering: def.cavities.length === 3 ? "datasheet" : "inferred" };
   }
   if (fam === "SRG") return srgFace(def);
   if (fam === "TC") return thermocoupleFace(def);
@@ -250,8 +258,8 @@ function vagFace(def: ConnectorDef): ConnectorFace | null {
 
 /**
  * Fichas en línea de 2–4 vías con la traba arriba: Mini Timer (rectangular, ej.
- * la ficha original de un sensor de 3 vías A-B-C) y Delphi GT 150 (ovalada). En
- * la cara de acople de la hembra de la Mini Timer las vías van de izquierda a
+ * la ficha original de un sensor de 3 vías A-B-C), Delphi GT 150 y Bosch Kompakt
+ * (ovaladas). En la cara de acople de la hembra de la Mini Timer las vías van de izquierda a
  * derecha en su orden (A a la izquierda, dato de Martin); el macho es su espejo.
  */
 function inlineFace(def: ConnectorDef, shape: "rect" | "hull"): ConnectorFace | null {

@@ -273,7 +273,7 @@ function SegmentDiameter({ library, segmentId, report }: { library: Library; seg
   return (
     <div className="inspector-length">
       <span>Bundle Ø {info.bundle_diameter_mm.toFixed(1)} mm · final Ø {info.final_diameter_mm.toFixed(1)} mm</span>
-      <span>Suggested heat-shrink: {suggested ? library.parts.find((p) => p.id === suggested.library_part_id)?.part_number ?? "—" : "none in library fits"}</span>
+      <span>Suggested heat-shrink: {suggested ? partLabel(library, suggested.library_part_id) : "none in library fits"}</span>
     </div>
   );
 }

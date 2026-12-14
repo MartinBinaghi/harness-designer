@@ -272,6 +272,29 @@ const MCP_15K_SEALED_SOCKETS: &[Contact] = &[
     },
 ];
 
+/// BDK 2.8 hembra estañado, con sello de cable (plano Bosch A 928 000 453, hoja
+/// 18; los sellos 1 928 300 599 azul y 600 blanco no están en el modelo). El
+/// plano no da la corriente. Bosch pide el mismo baño que los pines del sensor:
+/// si son dorados van los 1 928 498 054 / 055.
+const BDK_28_SEALED_SOCKETS: &[Contact] = &[
+    Contact {
+        part_number: "1 928 498 056",
+        manufacturer: "Bosch",
+        description: "BDK 2.8 receptacle contact, tin-plated, single wire seal, 0.5–1.0 mm²",
+        gauge_min: "0.5 mm²",
+        gauge_max: "1.0 mm²",
+        max_current_a: None,
+    },
+    Contact {
+        part_number: "1 928 498 057",
+        manufacturer: "Bosch",
+        description: "BDK 2.8 receptacle contact, tin-plated, single wire seal, 1.5–2.5 mm²",
+        gauge_min: "1.5 mm²",
+        gauge_max: "2.5 mm²",
+        max_current_a: None,
+    },
+];
+
 /// Vías del inserto 24-61 de MIL-DTL-26482 Serie 2 (mismas letras que el 25-61
 /// de MIL-STD-1560, confirmado con fotos del MS3476L24-61P).
 const MIL_61: &[&str] = &[
@@ -330,6 +353,22 @@ pub(super) const OTHER_HOUSINGS: &[Housing] = &[
         description: "Bosch 6-way BAK connector, code 1: mates the Bosch LSU 4.9 lambda sensor (sensor connector 1 928 404 687)",
         contacts: MCP_15K_SEALED_SOCKETS,
         seal_plug: None,
+        without_contacts: false,
+    },
+    // Foto de Martin (2026-12-08): octogonal con sello naranja; las guías de abajo
+    // a 9 mm son del código 1 (en el 2, 1 928 403 968, van a 5): plano Bosch A 928 000 453.
+    Housing {
+        part_number: "1 928 403 966",
+        manufacturer: "Bosch",
+        series: "Bosch Kompakt",
+        gender: "female",
+        contact_size: "BDK 2.8",
+        shell_size: None,
+        suggested_termination: None,
+        cavities: &["1", "2", "3"],
+        description: "Bosch Kompakt 1.1a 3-way connector, code 1, black with orange seal",
+        contacts: BDK_28_SEALED_SOCKETS,
+        seal_plug: Some("1 928 300 601"),
         without_contacts: false,
     },
     Housing {
