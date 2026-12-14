@@ -10,7 +10,7 @@
 import type { GaugeFacts } from "../model/calc";
 import type { ConnectorInstance, ProjectData, WireEnd } from "../model/project";
 import type { Library } from "../model/library";
-import { addWireAtCavity, parseEnd, patchItem, setOtherEnd, setWireType, wireCategoryPatch, wiresAtCavity } from "./projectEdit.ts";
+import { addWireAtCavity, connectFromPin, parseEnd, patchItem, setWireType, wireCategoryPatch, wiresAtCavity } from "./projectEdit.ts";
 import { matchCavity } from "./devicePins.ts";
 
 export type PinoutRole = "cavity" | "function" | "category" | "goesTo" | "wireType" | "color" | "ignore";
@@ -140,9 +140,13 @@ export function applyPinoutPaste(project: ProjectData, library: Library, gauges:
     if (r.color !== null) p = patchItem(p, "wire_instances", wireId, { color: r.color });
     if (r.wireTypeId !== null) p = setWireType(p, wireId, r.wireTypeId);
     if (r.end) {
-      const moved = setOtherEnd(p, wireId, r.cavityId, r.end);
+      const moved = connectFromPin(p, library, gauges, r.cavityId, wireId, r.end);
       if (typeof moved === "string") errors.push(moved);
-      else p = moved;
+      else {
+        // Tomó el cable que esperaba en el destino: no quedó un cable nuevo, cambió ese.
+        if (moved.wireId !== wireId && !existing) [created, changed] = [created - 1, changed + 1];
+        p = moved.project;
+      }
     }
   }
   return { project: p, created, changed, skipped, errors };

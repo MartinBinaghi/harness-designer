@@ -269,6 +269,10 @@ export const chapters: Chapter[] = [
             <tr><th>Un pin de un equipo</th><td><code>PDM30 OUT11</code> (si ese equipo está puesto en el arnés)</td></tr>
           </tbody>
         </table>
+        <p>
+          Si el pin de destino ya tiene un cable que todavía no va a ningún lado (se cargó su función desde el otro conector), se usa ese cable, con su
+          función, categoría y color: no queda un cable de cada lado. Si ese cable ya va a otro lado, se agrega un segundo cable al pin.
+        </p>
         <h3>Para cargar más rápido</h3>
         <ul>
           <li>

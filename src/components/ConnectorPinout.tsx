@@ -6,6 +6,7 @@ import {
   BLANK_END,
   addWireAtCavity,
   changeConnectorPart,
+  connectFromPin,
   deleteWire,
   duplicateWireToNextPin,
   endChoices,
@@ -13,7 +14,6 @@ import {
   otherEnd,
   parseEnd,
   patchItem,
-  setOtherEnd,
   setWireType,
   wireCategoryPatch,
   wiresAtCavity,
@@ -147,11 +147,10 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                           if (!text && !w) return;
                           const end = text ? parseEnd(project, library, text) : BLANK_END;
                           if (!end) return apply(`"${text}" isn't a pin, splice, ground or component of this project (if two have that name, pick one from the list).`);
-                          if (w) return apply(setOtherEnd(project, w.id, cav.id, end));
-                          const created = addWireAtCavity(project, library, gauges, cav.id);
-                          if (typeof created === "string") return apply(created);
-                          apply(setOtherEnd(created.project, created.wireId, cav.id, end));
-                          onSelect({ kind: "wire", id: created.wireId });
+                          const done = connectFromPin(project, library, gauges, cav.id, w?.id ?? null, end);
+                          if (typeof done === "string") return apply(done);
+                          apply(done.project);
+                          if (done.wireId !== w?.id) onSelect({ kind: "wire", id: done.wireId });
                         }}
                       />
                       {i === 0 && wires.some((x) => otherEnd(x, cav.id).kind === "splice") && (

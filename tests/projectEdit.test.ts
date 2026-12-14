@@ -282,6 +282,30 @@ console.log("project edit: ok");
   const made = dup.project.wire_instances.find((w) => w.id === dup.wireId)!;
   assert.deepEqual([made.specific_name, made.end_a.cavity_assignment_id, made.end_b.kind, made.end_b.ground_point_id, made.library_part_id], ["INY Cil 1", 42, "ground", 1, 100]);
   assert.equal(typeof duplicateWireToNextPin(dup.project, dup.wireId, 42), "string"); // no queda vía libre
+
+  // "Goes to" hacia una vía cuyo único cable no tiene destino: usa ese cable, no crea un segundo (Martin, 2026-12-14).
+  const { connectFromPin } = await import("../src/logic/projectEdit.ts");
+  const pump = addWireAtCavity(proj, lib, null, 91);
+  assert.ok(typeof pump !== "string");
+  const waiting = patchItem(pump.project, "wire_instances", pump.wireId, { specific_name: "Fuel pump +", color: "red" });
+  const fromEmpty = connectFromPin(waiting, lib, null, 41, null, parseEnd(waiting, lib, "X9:A6")!);
+  assert.ok(typeof fromEmpty !== "string");
+  assert.equal(fromEmpty.wireId, pump.wireId);
+  assert.equal(fromEmpty.project.wire_instances.length, 1);
+  assert.equal(otherEnd(fromEmpty.project.wire_instances[0], 91).cavity_assignment_id, 41);
+  // Desde una vía cuyo cable tampoco tiene destino: se juntan; gana lo del destino y se completa lo que le falta.
+  const mine = addWireAtCavity(waiting, lib, null, 42);
+  assert.ok(typeof mine !== "string");
+  const typed = patchItem(mine.project, "wire_instances", mine.wireId, { specific_name: "pump", label: "FP" });
+  const joined = connectFromPin(typed, lib, null, 42, mine.wireId, parseEnd(typed, lib, "X9:A6")!);
+  assert.ok(typeof joined !== "string");
+  assert.equal(joined.project.wire_instances.length, 1);
+  const kept = joined.project.wire_instances[0];
+  assert.deepEqual([kept.id, kept.specific_name, kept.color, kept.label, otherEnd(kept, 91).cavity_assignment_id], [pump.wireId, "Fuel pump +", "red", "FP", 42]);
+  // Si el cable del destino ya va a algún lado, se crea otro (puede ser a propósito).
+  const second = connectFromPin(fromEmpty.project, lib, null, 42, null, parseEnd(fromEmpty.project, lib, "X9:A6")!);
+  assert.ok(typeof second !== "string");
+  assert.equal(wiresAtCavity(second.project, 91).length, 2);
   console.log("project edit (pinout per connector): ok");
 }
 

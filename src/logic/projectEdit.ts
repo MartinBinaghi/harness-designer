@@ -620,6 +620,55 @@ export function setOtherEnd(project: ProjectData, wireId: number, cavityId: numb
   return patchItem(project, "wire_instances", wireId, isCavityEnd(wire.end_a, cavityId) ? { end_b: end } : { end_a: end });
 }
 
+const isBlankEnd = (end: WireEnd) => end.kind === "cavity" && end.cavity_assignment_id === null;
+
+/** Lo que el cable de una punta le pasa al de la otra cuando se juntan (si el de la otra no lo tiene). */
+const MERGED_FIELDS = ["specific_name", "signal_type_id", "color", "label", "manual_cut_margin_pct", "manual_length_mm", "load_current_a", "protection_current_a"] as const;
+
+/**
+ * "Goes to" escrito en la vía `cavityId`, en su cable `wireId` (o en la vía
+ * vacía, `null`, que crea el cable). Si el destino es una vía con un solo
+ * cable y ese cable todavía no va a ningún lado, se usa ese (con su función,
+ * categoría y color) en vez de crear un segundo: el de esta vía, si tampoco
+ * tenía destino, le completa lo que le falte y se borra (Martin, 2026-12-14).
+ * Si el destino ya tiene un cable con destino, se crea otro: puede ser a
+ * propósito. Tampoco se junta un cable de un cable comprado o de un trenzado.
+ */
+export function connectFromPin(
+  project: ProjectData,
+  library: Library,
+  gauges: GaugeFacts | null,
+  cavityId: number,
+  wireId: number | null,
+  end: WireEnd,
+): { project: ProjectData; wireId: number } | string {
+  if (isCavityEnd(end, cavityId)) return "A wire can't go back to its own pin.";
+  const here = wireId === null ? undefined : project.wire_instances.find((w) => w.id === wireId);
+  if (wireId !== null && !here) return "That wire no longer exists.";
+  const target = end.kind === "cavity" ? end.cavity_assignment_id : null;
+  const waiting = target === null ? [] : wiresAtCavity(project, target);
+  const there = waiting.length === 1 && waiting[0].id !== wireId && isBlankEnd(otherEnd(waiting[0], target!)) ? waiting[0] : undefined;
+  const mergeable = (w: WireInstance) =>
+    isBlankEnd(otherEnd(w, cavityId)) && w.cable_instance_id === null && !project.twist_groups.some((g) => g.wire_instance_ids.includes(w.id));
+  if (there && (!here || mergeable(here))) {
+    let p = setOtherEnd(project, there.id, target!, cavityEnd(cavityId));
+    if (typeof p === "string") return p;
+    if (here) {
+      const fill = Object.fromEntries(MERGED_FIELDS.filter((k) => there[k] == null && here[k] != null).map((k) => [k, here[k]]));
+      p = deleteWire(patchItem(p, "wire_instances", there.id, fill), here.id);
+    }
+    return { project: p, wireId: there.id };
+  }
+  if (here) {
+    const p = setOtherEnd(project, here.id, cavityId, end);
+    return typeof p === "string" ? p : { project: p, wireId: here.id };
+  }
+  const created = addWireAtCavity(project, library, gauges, cavityId);
+  if (typeof created === "string") return created;
+  const p = setOtherEnd(created.project, created.wireId, cavityId, end);
+  return typeof p === "string" ? p : { project: p, wireId: created.wireId };
+}
+
 /** Borra un cable (y lo saca de su grupo de trenzado). */
 /** Splices, masas y componentes: donde terminan o se unen cables fuera de un conector. */
 export type JunctionKind = "splice" | "ground" | "component";
