@@ -240,24 +240,44 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
 
 // Paginación del pinout (A4 apaisada: 181 mm por hoja, título 9, espacio entre conectores 3,5).
 {
-  const opts = { pageMm: 181, titleMm: 9, gapMm: 3.5, charsPerLine: 60 };
-  const rows = (n: number) => Array.from({ length: n }, () => ({ goesTo: "X6:U · INTERCO" }));
+  const opts = { pageMm: 181, titleMm: 9, gapMm: 3.5 };
+  /** Un conector con los altos de sus renglones (mm). */
+  const block = (rowMm: number[], notesMm = 0, minMm = 14) => ({ rows: rowMm.map((_, i) => i), rowMm, minMm, notesMm });
+  const rows = (n: number, mm = 5.15) => Array.from({ length: n }, () => mm);
   const shape = (chunks: ReturnType<typeof paginatePinout>) => chunks.map((c) => [c.block, c.rows.length, c.cont, c.newPage]);
-  // ECU A y ECU B de Martin (105 vías cada una). Con 4,9 mm por renglón el 2.º tramo de la A no
-  // entraba (hoja en blanco, tramo partido); y la B empezaba en hoja nueva dejando un hueco: ahora
-  // arranca debajo del último tramo de la A y usa lo que queda de esa hoja.
-  const ecus = paginatePinout([{ rows: rows(105), extraMm: 3 }, { rows: rows(105), extraMm: 3 }], opts);
+  // ECU A y ECU B de Martin (105 vías cada una, no entran en una hoja): se parten, y la B arranca
+  // debajo del último tramo de la A.
+  const ecus = paginatePinout([block(rows(105), 3), block(rows(105), 3)], opts);
   assert.deepEqual(shape(ecus), [
     [0, 33, false, false], [0, 35, true, true], [0, 35, true, true], [0, 2, true, true],
     [1, 31, false, false], [1, 35, true, true], [1, 35, true, true], [1, 4, true, true],
   ]);
-  // Cada tramo entra con lo medido en su PDF (5,12 mm por renglón, encabezado 7,4, título 8,6, hoja 190).
-  assert.ok(ecus.filter((c) => c.rows.length > 2).every((c) => c.rows.length * 5.12 + 7.4 + (c.block === 0 && !c.cont ? 8.6 : 0) <= 190));
-  // Si al final de la hoja no entran ni 8 renglones del conector siguiente, empieza en la otra.
-  assert.deepEqual(shape(paginatePinout([{ rows: rows(30), extraMm: 0 }, { rows: rows(10), extraMm: 0 }], opts)), [[0, 30, false, false], [1, 10, false, true]]);
-  // Un renglón de varias líneas cuenta más (3 líneas = 12,55 mm); un conector sin vías, un tramo vacío.
-  const long = [{ goesTo: "x".repeat(150) }, ...rows(40)];
-  assert.deepEqual(shape(paginatePinout([{ rows: long, extraMm: 0 }, { rows: [], extraMm: 0 }], opts)), [[0, 31, false, false], [0, 10, true, true], [1, 0, false, false]]);
+  // Uno que no entra en lo que queda va entero en la otra hoja...
+  assert.deepEqual(shape(paginatePinout([block(rows(25)), block(rows(12))], opts)), [[0, 25, false, false], [1, 12, false, true]]);
+  // ...y antes se adelanta el que sí entra (Martin, 2026-12-15); el que esperaba va primero.
+  assert.deepEqual(shape(paginatePinout([block(rows(25)), block(rows(12)), block(rows(4)), block(rows(6))], opts)), [
+    [0, 25, false, false], [2, 4, false, false], [1, 12, false, true], [3, 6, false, false],
+  ]);
+  // El primero entra en una hoja, pero no con el título (34 vías): va entero en la segunda, y en la primera los que entren.
+  assert.deepEqual(shape(paginatePinout([block(rows(34)), block(rows(4)), block(rows(6))], opts)), [
+    [1, 4, false, false], [2, 6, false, false], [0, 34, false, true],
+  ]);
+  // Solo, sin otro para adelantar, se parte: la primera hoja no queda con el título y nada más.
+  assert.deepEqual(shape(paginatePinout([block(rows(34))], opts)), [[0, 33, false, false], [0, 1, true, true]]);
+  // Un renglón de varias líneas cuenta lo que mide; un conector sin vías, un tramo vacío.
+  assert.deepEqual(shape(paginatePinout([block([16, ...rows(40)]), block([])], opts)), [[0, 31, false, false], [0, 10, true, true], [1, 0, false, false]]);
+  // Un conector de 2 vías con un dibujo alto (nota de pendiente en dos líneas) ocupa lo del dibujo.
+  assert.deepEqual(shape(paginatePinout([block(rows(29)), block(rows(2), 0, 22)], opts)), [[0, 29, false, false], [1, 2, false, true]]);
+  // Ningún conector se pierde ni se repite, y nada se pasa de la hoja.
+  const many = [75, 20, 31, 88, 20, 15, 120, 44, 9, 60].map((mm) => block([mm / 2, mm / 2]));
+  const placed = paginatePinout(many, opts);
+  assert.deepEqual(placed.map((c) => c.block).sort((a, b) => a - b), many.map((_, i) => i));
+  let used = opts.titleMm;
+  for (const [i, c] of placed.entries()) {
+    const mm = Math.max(many[c.block].rowMm[0] * 2, 14);
+    used = c.newPage ? mm : used + (i > 0 ? opts.gapMm : 0) + mm;
+    assert.ok(used <= opts.pageMm, `hoja de ${used} mm`);
+  }
 }
 
 // Hoja de armado por breakouts: X1 (nodo 1) → 1000 → B (5) → X2 y otro B (6) → X3, G1.

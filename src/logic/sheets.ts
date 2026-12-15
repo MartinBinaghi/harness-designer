@@ -662,53 +662,78 @@ export interface PinoutChunk<T> {
   newPage: boolean;
 }
 
+/** Un conector para paginar, con sus altos medidos en pantalla (mm). */
+export interface PinoutBlock<T> {
+  rows: T[];
+  /** Alto de cada renglón. */
+  rowMm: number[];
+  /** Alto mínimo del conector entero: su nombre, su pieza y su dibujo con las notas. */
+  minMm: number;
+  /** Alto de las notas debajo del dibujo, para un tramo (que lleva el dibujo a su medida). */
+  notesMm: number;
+}
+
 /**
- * Pagina la hoja de pinout (Martin: un bloque largo, como el de motor, tiene
- * que repetir nombre, conector y vista en cada hoja; y no quiere huecos entre
- * conectores). Sigue cuánto se llenó cada hoja: un conector arranca a
- * continuación del anterior y ocupa lo que queda de la hoja, partiéndose si
- * hace falta; pasa a la hoja siguiente solo si ahí no entran ni `minRows`
- * renglones. Cada continuación empieza hoja nueva. El alto es una estimación
- * (medida en PDFs impresos): renglón de 5,15 mm y 3,7 mm más por cada línea
- * extra de "Termina en"; un tramo no es más bajo que su vista (más `extraMm`
- * del conector: notas debajo del dibujo).
+ * Pagina la hoja de pinout. Cada conector va entero: si no entra en lo que
+ * queda de la hoja, se adelanta el próximo que sí entre y él va primero en la
+ * hoja siguiente (Martin, 2026-12-15: quedaba mucho papel en blanco). Solo se
+ * parte el que no entra en una hoja entera (el de motor, una ECU): ocupa lo que
+ * queda si ahí entran al menos `minRows` renglones, y cada continuación
+ * empieza hoja nueva y repite nombre, conector y vista. Un tramo no es más bajo
+ * que su vista.
  */
-export function paginatePinout<T extends { goesTo: string }>(
-  blocks: { rows: T[]; extraMm: number }[],
-  o: { pageMm: number; titleMm: number; gapMm: number; charsPerLine: number; minRows?: number },
-): PinoutChunk<T>[] {
+export function paginatePinout<T>(blocks: PinoutBlock<T>[], o: { pageMm: number; titleMm: number; gapMm: number; minRows?: number }): PinoutChunk<T>[] {
   const minRows = o.minRows ?? 8;
-  const rowMm = (r: T) => 5.15 + (Math.max(1, Math.ceil(r.goesTo.length / o.charsPerLine)) - 1) * 3.7;
-  const height = (rows: T[], extraMm: number) => Math.max(rows.reduce((t, r) => t + rowMm(r), 0) || 5.15, pinoutViewMm(rows.length) + 2 + extraMm);
+  /** Alto de los renglones `from` a `to` (sin incluirlo) de un conector. */
+  const height = (b: PinoutBlock<T>, from: number, to: number) =>
+    Math.max(
+      b.rowMm.slice(from, to).reduce((t, mm) => t + mm, 0),
+      from === 0 && to === b.rows.length ? b.minMm : pinoutViewMm(to - from) + 2 + b.notesMm,
+    );
   const out: PinoutChunk<T>[] = [];
+  const queue = blocks.map((_, i) => i);
   let used = o.titleMm;
   let pageEmpty = true;
-  blocks.forEach(({ rows, extraMm }, block) => {
-    let i = 0;
-    for (;;) {
-      const gap = pageEmpty ? 0 : o.gapMm;
-      const room = o.pageMm - used - gap;
-      let n = 0;
-      while (i + n < rows.length && height(rows.slice(i, i + n + 1), extraMm) <= room) n++;
-      const rest = rows.length - i;
-      const fits = rest === 0 ? height([], extraMm) <= room : n >= Math.min(minRows, rest);
-      if (!fits && !pageEmpty) {
-        used = 0;
-        pageEmpty = true;
-        continue;
-      }
-      // En una hoja vacía va igual (un tramo más alto que la hoja no tiene otro lugar).
-      const take = rest === 0 ? 0 : Math.max(n, 1);
-      const chunk = rows.slice(i, i + take);
-      out.push({ block, rows: chunk, cont: i > 0, newPage: pageEmpty && out.length > 0 });
-      used += gap + height(chunk, extraMm);
-      pageEmpty = false;
-      i += take;
-      if (i >= rows.length) break;
-      used = 0;
-      pageEmpty = true;
+  let start = 0; // primer renglón sin ubicar del conector que va primero en la cola
+  const nextPage = () => {
+    used = 0;
+    pageEmpty = true;
+  };
+  const place = (block: number, from: number, to: number) => {
+    out.push({ block, rows: blocks[block].rows.slice(from, to), cont: from > 0, newPage: pageEmpty && out.length > 0 });
+    used += (pageEmpty ? 0 : o.gapMm) + height(blocks[block], from, to);
+    pageEmpty = false;
+  };
+  while (queue.length > 0) {
+    const room = o.pageMm - used - (pageEmpty ? 0 : o.gapMm);
+    const first = blocks[queue[0]];
+    const total = first.rows.length;
+    if (height(first, start, total) <= room) {
+      place(queue.shift()!, start, total);
+      start = 0;
+      continue;
     }
-  });
+    let n = 0;
+    while (start + n < total && height(first, start, start + n + 1) <= room) n++;
+    const longerThanPage = height(first, 0, total) > o.pageMm;
+    const split = longerThanPage && (pageEmpty || n >= minRows);
+    const other = split ? -1 : queue.findIndex((i, k) => k > 0 && height(blocks[i], 0, blocks[i].rows.length) <= room);
+    if (other > 0) {
+      const [i] = queue.splice(other, 1);
+      place(i, 0, blocks[i].rows.length);
+    } else if (split || pageEmpty) {
+      // Con la hoja vacía y nada para adelantar también se parte: es la primera, que lleva el
+      // título, y si no quedaría en blanco.
+      const to = Math.min(start + Math.max(n, 1), total);
+      place(queue[0], start, to);
+      start = to;
+      if (start >= total) {
+        queue.shift();
+        start = 0;
+      }
+      nextPage();
+    } else nextPage();
+  }
   return out;
 }
 

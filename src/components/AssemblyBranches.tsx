@@ -8,8 +8,8 @@ import { connectorName } from "../logic/names";
  * Hoja de armado por breakouts (pedido de Martin, como la hoja a mano del
  * taller): una vista general con el esqueleto del arnés (conector principal y
  * breakouts numerados, con largo y termo de cada tramo) y la lista de salidas
- * de cada breakout; después, una hoja por breakout con sus salidas en abanico,
- * con letra que se lee en la mesa.
+ * de cada breakout; después, un dibujo por breakout con sus salidas en abanico,
+ * con letra que se lee en la mesa, los que entren en cada hoja.
  */
 
 const TERMINATION: Record<string, string> = {
@@ -34,8 +34,8 @@ function mainLabel(project: ProjectData) {
   return { name: main ? connectorName(main) : "Start" };
 }
 
-/** Breakouts que tienen hoja propia: todos, y el principal solo si le salen conectores directo. */
-export function branchesWithSheet(branches: AssemblyBranch[]) {
+/** Breakouts que tienen dibujo propio: todos, y el principal solo si le salen conectores directo. */
+export function branchesWithFan(branches: AssemblyBranch[]) {
   return branches.filter((b) => b.num > 0 || b.outlets.some((o) => o.branch === null));
 }
 
@@ -131,6 +131,8 @@ const ROW = 86;
 const BOX_W = 330;
 /** Del centro del breakout al recuadro de una salida. */
 const REACH = 410;
+/** Lo mismo en el dibujo de un solo breakout: más corto, para que entren dos en el ancho de una A4 apaisada. */
+const FAN_REACH = 320;
 const MAIN_W = 220;
 
 /**
@@ -172,30 +174,39 @@ function SegmentLabel({ at, o }: { at: Point; o: { lengthMm: number; hs: string 
   );
 }
 
+/** Un renglón más largo que el recuadro se angosta para entrar (antes se salía y se cortaba; el ancho se estima: ≈0,55 × letra). */
+const fitBox = (text: string, fontSize: number) =>
+  text.length * fontSize * 0.55 > BOX_W - 24 ? ({ textLength: BOX_W - 24, lengthAdjust: "spacingAndGlyphs" } as const) : {};
+
 /** El recuadro de una salida que termina en un conector o masa: nombre y pieza, terminación y distancia. */
 function OutletBox({ project, o, x, yc, distances, mainId }: { project: ProjectData; o: AssemblyOutlet; x: number; yc: number; distances: Record<string, number> | null; mainId: string }) {
   const tags = [
     ...project.connector_instances.filter((c) => c.node_id === o.nodeId).map((c) => (c.termination && c.termination !== "none" ? TERMINATION[c.termination] : null)),
     distanceText(distances, o.nodeId, mainId),
-  ].filter(Boolean);
+  ].filter(Boolean).join(" · ");
   return (
     <g>
       <rect x={x} y={yc - 32} width={BOX_W} height={64} rx={5} fill="#fff" stroke="#000" strokeWidth={2.5} />
-      <text x={x + 12} y={yc - 8} fontSize={20} fontWeight={700}>{o.name}</text>
-      <text x={x + 12} y={yc + 12} fontSize={13}>{o.part}</text>
-      {tags.length > 0 && <text x={x + 12} y={yc + 27} fontSize={12}>{tags.join(" · ")}</text>}
+      <text x={x + 12} y={yc - 8} fontSize={20} fontWeight={700} {...fitBox(o.name, 20)}>{o.name}</text>
+      <text x={x + 12} y={yc + 12} fontSize={13} {...fitBox(o.part, 13)}>{o.part}</text>
+      {tags && <text x={x + 12} y={yc + 27} fontSize={12} {...fitBox(tags, 12)}>{tags}</text>}
     </g>
   );
 }
 
-/** El centro de un breakout: su número, la terminación arriba y la distancia abajo. */
-function Hub({ project, library, branch, at, label, distances, mainId }: { project: ProjectData; library: Library; branch: AssemblyBranch; at: Point; label: string; distances: Record<string, number> | null; mainId: string }) {
+/** Lo que va escrito en el centro de un breakout: la terminación (arriba) y la distancia (abajo). */
+function hubTexts(project: ProjectData, library: Library, branch: AssemblyBranch, distances: Record<string, number> | null, mainId: string) {
   const node = project.nodes.find((n) => n.id === branch.nodeId);
   const termination =
     node?.termination && node.termination !== "none"
       ? [TERMINATION[node.termination], node.termination_library_part_id != null ? partLabel(library, node.termination_library_part_id) : null].filter(Boolean).join(" ")
       : null;
-  const distance = branch.num !== 0 ? distanceText(distances, branch.nodeId, mainId) : null;
+  return { termination, distance: branch.num !== 0 ? distanceText(distances, branch.nodeId, mainId) : null };
+}
+
+/** El centro de un breakout: su número, la terminación arriba y la distancia abajo. */
+function Hub({ project, library, branch, at, label, distances, mainId }: { project: ProjectData; library: Library; branch: AssemblyBranch; at: Point; label: string; distances: Record<string, number> | null; mainId: string }) {
+  const { termination, distance } = hubTexts(project, library, branch, distances, mainId);
   return (
     <g>
       {branch.num === 0 ? (
@@ -211,22 +222,22 @@ function Hub({ project, library, branch, at, label, distances, mainId }: { proje
   );
 }
 
-/** Ancho del recuadro del conector principal en la hoja de su breakout: su nombre (≈9 px por letra a 16 px) y margen. */
+/** Ancho del recuadro del conector principal en su dibujo: su nombre (≈9 px por letra a 16 px) y margen. */
 const mainBoxWidth = (name: string) => Math.max(48, name.length * 9 + 24);
 
 /** Una salida que lleva a otro breakout, cuando ese breakout se dibuja aparte. */
-function BranchRef({ num, x, yc, toLeft, note }: { num: number; x: number; yc: number; toLeft: boolean; note: string }) {
+function BranchRef({ num, x, yc, toLeft, note }: { num: number; x: number; yc: number; toLeft: boolean; note?: string }) {
   return (
     <g>
       <circle cx={x} cy={yc} r={22} fill="#fff" stroke="#000" strokeWidth={3} />
       <text x={x} y={yc + 7} textAnchor="middle" fontSize={20} fontWeight={700}>{num}</text>
-      <text x={toLeft ? x - 34 : x + 34} y={yc + 6} textAnchor={toLeft ? "end" : "start"} fontSize={16}>breakout {num} ({note})</text>
+      <text x={toLeft ? x - 34 : x + 34} y={yc + 6} textAnchor={toLeft ? "end" : "start"} fontSize={16}>breakout {num}{note && ` (${note})`}</text>
     </g>
   );
 }
 
 /**
- * La hoja de un breakout: el tramo que llega y sus salidas en abanico, a tamaño
+ * El dibujo de un breakout: el tramo que llega y sus salidas en abanico, a tamaño
  * de mesa. Las salidas hacia adelante van a la derecha; las que vuelven hacia
  * el conector principal (`backward`), a la izquierda, arriba y abajo del tramo
  * que llega.
@@ -242,14 +253,19 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
   const forward = branch.outlets.filter((o) => !o.backward);
   const backward = branch.outlets.filter((o) => o.backward);
   const n = Math.max(forward.length, 1);
-  const hub = { x: (backward.length > 0 ? BOX_W + 60 : 0) + 230, y: ((n - 1) * ROW) / 2 + 30 };
-  const boxX = hub.x + REACH;
+  const from = branch.num === 0 ? "" : `from ${branch.parentNum === 0 ? main.name : branch.parentNum} · ${branch.inLengthMm} mm`;
+  // El tramo que llega, a la medida de su texto si es largo (≈10 por letra a 18, en negrita).
+  const hub = { x: Math.max((backward.length > 0 ? BOX_W + 60 : 0) + 230, from.length * 10 + 44), y: ((n - 1) * ROW) / 2 + 30 };
+  const boxX = hub.x + FAN_REACH;
   const back = backRows(backward);
-  const ys = [...forward.map((_, i) => i * ROW + 30), ...[...back.values()].map((r) => hub.y + r * ROW), hub.y];
-  const top = Math.min(...ys) - 60;
-  const bottom = Math.max(...ys) + 60;
-  const from = branch.num === 0 ? null : branch.parentNum === 0 ? main.name : `${branch.parentNum}`;
-  const width = boxX + 360;
+  // Justo: medio recuadro, y la terminación y la distancia del breakout (arriba y abajo de él).
+  const ys = [...forward.map((_, i) => i * ROW + 30), ...[...back.values()].map((r) => hub.y + r * ROW)];
+  const top = Math.min(...ys.map((y) => y - 36), hub.y - 50);
+  const bottom = Math.max(...ys.map((y) => y + 36), hub.y + 56);
+  // Sin salidas hacia adelante, el dibujo termina en el breakout, con lugar para sus textos (≈8 por letra a 13, centrados).
+  const { termination, distance } = hubTexts(project, library, branch, distances, main.name);
+  const textHalf = Math.max(termination?.length ?? 0, distance?.length ?? 0) * 4;
+  const width = forward.length === 0 ? hub.x + Math.max(120, textHalf + 20) : boxX + BOX_W + 15;
 
   /** Una salida: la línea desde el centro, su largo y termo, y el conector (o el breakout siguiente) en la punta. */
   const outlet = (o: AssemblyOutlet, yc: number, toLeft: boolean) => {
@@ -259,7 +275,7 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
         <line x1={hub.x} y1={hub.y} x2={anchor.x} y2={yc} stroke="#000" strokeWidth={3} />
         <SegmentLabel at={along(hub, anchor, 0.72)} o={o} />
         {o.branch !== null ? (
-          <BranchRef num={o.branch} x={toLeft ? BOX_W - 22 : boxX + 22} yc={yc} toLeft={toLeft} note="own sheet" />
+          <BranchRef num={o.branch} x={toLeft ? BOX_W - 22 : boxX + 22} yc={yc} toLeft={toLeft} />
         ) : (
           <OutletBox project={project} o={o} x={toLeft ? 0 : boxX} yc={yc} distances={distances} mainId={main.name} />
         )}
@@ -272,7 +288,7 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
       {from && (
         <g>
           <line x1={0} y1={hub.y} x2={hub.x} y2={hub.y} stroke="#000" strokeWidth={3} strokeDasharray="10 6" />
-          <text x={hub.x / 2 - 10} y={hub.y - 12} textAnchor="middle" fontSize={18} fontWeight={700} style={halo}>from {from} · {branch.inLengthMm} mm</text>
+          <text x={hub.x / 2 - 10} y={hub.y - 12} textAnchor="middle" fontSize={18} fontWeight={700} style={halo}>{from}</text>
           {branch.inHs && <text x={hub.x / 2 - 10} y={hub.y + 26} textAnchor="middle" fontSize={14} style={halo}>{hsText(branch.inHs)}</text>}
         </g>
       )}
@@ -284,13 +300,13 @@ export function BranchFan({ project, library, branch, distances, maxHeightMm }: 
 }
 
 /**
- * Todo el arnés en un dibujo (pedido de Martin: la vista general y las hojas de
- * los breakouts juntas, no una copia del diagrama): el conector principal, el
+ * Todo el arnés en un dibujo (pedido de Martin: la vista general y los
+ * breakouts juntos, no una copia del diagrama): el conector principal, el
  * tronco con los breakouts numerados y, en cada breakout, sus salidas en
- * abanico como en su hoja. Un breakout que sale de otro abre su abanico en la
+ * abanico como en su dibujo. Un breakout que sale de otro abre su abanico en la
  * punta de ese tramo; las salidas hacia atrás van a la izquierda de su
  * breakout. Un breakout que sale hacia atrás de otro (raro) se dibuja aparte,
- * debajo, como en su hoja.
+ * debajo, como en su dibujo.
  */
 export function WholeHarness({ project, library, branches, distances, maxHeightMm }: {
   project: ProjectData;

@@ -50,6 +50,13 @@ if (cmd === "eval") {
   const fs = await import("node:fs");
   fs.writeFileSync(process.argv[4], Buffer.from(data, "base64"));
   console.log("saved", process.argv[4]);
+} else if (cmd === "pdf") {
+  // node cdp.mjs pdf archivo.pdf — lo que saldría impreso (pestaña Print), con el tamaño de @page
+  const { data } = await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true });
+  const fs = await import("node:fs");
+  const pdf = Buffer.from(data, "base64");
+  fs.writeFileSync(arg, pdf);
+  console.log("saved", arg, "pages", (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length);
 } else if (cmd === "upload") {
   // node cdp.mjs upload <selector CSS> <archivo> — carga un archivo en un <input type=file>
   const { root } = await send("DOM.getDocument", {});

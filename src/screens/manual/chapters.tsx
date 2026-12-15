@@ -461,8 +461,8 @@ export const chapters: Chapter[] = [
         <table>
           <tbody>
             <tr><th>Cut list</th><td>Lista de corte: cada cable con su largo, los metros de cada tipo, los termos y los boots. Con <U>Hide names</U> los cables iguales van juntos con la cantidad; <U>Round cut lengths</U> redondea para arriba.</td></tr>
-            <tr><th>Pinout sheets</th><td>El pinout de cada conector, con su vista. Los conectores que no interesan se destildan.</td></tr>
-            <tr><th>Assembly drawing</th><td>Hoja de armado para la mesa: una vista general y una hoja por breakout, o todo en una sola.</td></tr>
+            <tr><th>Pinout sheets</th><td>El pinout de cada conector, con su vista. Los conectores que no interesan se destildan. Para no dejar lugar en blanco, el orden puede cambiar un poco: si uno no entra al final de la hoja, pasa antes otro que sí.</td></tr>
+            <tr><th>Assembly drawing</th><td>Hoja de armado para la mesa: una vista general y un dibujo por breakout (los que entren en cada hoja), o todo en un solo dibujo.</td></tr>
             <tr><th>Schematic</th><td>El esquema, entero o solo una función (los 12V+, las masas), para revisar con el téster.</td></tr>
             <tr><th>Label list</th><td>Las etiquetas; se pueden exportar para la impresora (<U>Export CSV…</U>).</td></tr>
           </tbody>

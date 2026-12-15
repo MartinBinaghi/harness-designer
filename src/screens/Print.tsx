@@ -1,14 +1,13 @@
-import { Fragment, useEffect, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProjectData } from "../model/project";
-import { partLabel, type Library } from "../model/library";
+import type { Library } from "../model/library";
 import type { CostReport, PinDestinations } from "../model/calc";
-import { assemblyBranches, connectorHeatShrink, coveringRows, cutListGroups, cutListRows, cutPairGroups, labelCsvRows, labelRows, mergeCutRows, paginatePinout, pinoutRows, pinoutViewMm, terminationRows, toCsv, wireTotals, type CutGrouping, type CutSort } from "../logic/sheets";
-import { ConnectorFaceView, MIL } from "../components/ConnectorFaceView";
-import { connectorFace } from "../logic/connectorFace";
-import { useConnectorImage } from "../platform/connectorImages";
+import { assemblyBranches, connectorHeatShrink, coveringRows, cutListGroups, cutListRows, cutPairGroups, labelCsvRows, labelRows, mergeCutRows, terminationRows, toCsv, wireTotals, type CutGrouping, type CutSort } from "../logic/sheets";
+import { ConnectorFaceView } from "../components/ConnectorFaceView";
+import { bigConnector, PinoutTable } from "../components/PinoutTable";
 import { usedCavities } from "../logic/projectEdit";
-import { AssemblyOverview, BranchFan, branchesWithSheet, WholeHarness } from "../components/AssemblyBranches";
+import { AssemblyOverview, BranchFan, branchesWithFan, WholeHarness } from "../components/AssemblyBranches";
 import { fileName, pickFileToSave } from "../platform/fileDialogs";
 import { SchematicDrawing } from "../components/SchematicDrawing";
 import { matchWires } from "../logic/schematicLayout";
@@ -24,7 +23,7 @@ type Doc = "cut" | "pinout" | "assembly" | "schematic" | "labels";
 const DOCS: [Doc, string, string][] = [
   ["cut", "Cut list", "One row per wire, divided by connector, with metres per wire type, heat-shrink pieces and boots."],
   ["pinout", "Pinout sheets", "Workshop format: one block per connector with its pins, where each one ends, and its front view."],
-  ["assembly", "Assembly drawing", "The harness diagram with its lengths, for the table: fitted to one sheet (A3 for big harnesses)."],
+  ["assembly", "Assembly drawing", "For the table: an overview and each breakout with its lengths, as many as fit on each sheet; or the whole harness in one drawing (A3 for big ones)."],
   ["schematic", "Schematic", "Pin to pin, as arranged in the Schematic tab; only some wires if you want (e.g. the 12V+ ones, to check them with the tester)."],
   ["labels", "Label list", "Harness, connectors and labelled wires, for the label printer."],
 ];
@@ -70,7 +69,7 @@ export default function Print({ project, setProject, library, report, destinatio
   const [landscape, setLandscape] = useState(false);
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const [status, setStatus] = useState("");
-  // Por breakouts (vista general + una hoja por breakout, como la hoja a mano del taller) o todo el dibujo en una hoja.
+  // Por breakouts (vista general y un dibujo por breakout, como la hoja a mano del taller) o todo en un solo dibujo.
   const [assemblyLayout, setAssemblyLayout] = useState<"branches" | "whole">("branches");
   const [showDistances, setShowDistances] = useState(true);
   const [distances, setDistances] = useState<Record<string, number> | null>(null);
@@ -201,32 +200,11 @@ export default function Print({ project, setProject, library, report, destinatio
     // Al final, una hoja por conector grande con sus vistas en grande (en la
     // columna no se leen los números; Martin las prefiere todas al final).
     const shown = project.connector_instances.filter((c) => !skipped.has(c.id));
-    // Un bloque que no entra se parte en tramos, y cada uno repite nombre,
-    // conector y vista (Martin: en el PDF quedaban solo arriba de la primera).
-    const chunks = paginatePinout(
-      shown.map((c) => ({
-        rows: pinoutRows(project, library, c.id, destinationOf),
-        // Notas debajo del dibujo: "vistas en grande" y la de pendiente.
-        extraMm: (bigConnector(library, c.library_part_id) ? 3 : 0) + (c.status === "pending" ? 5 : 0),
-      })),
-      { pageMm: (landscape ? w : h) - PINOUT_PAGE_LOSS_MM, titleMm: PINOUT_TITLE_MM, gapMm: PINOUT_GAP_MM, charsPerLine: landscape ? 60 : 42 },
-    );
     sheets = (
       <>
         <section className="sheet" style={{ width: sheetWidth }}>
           <SheetHeader project={project} title="Pinout" />
-          <table className="pinout-table">
-            <colgroup>
-              <col style={{ width: "15%" }} /><col style={{ width: "5%" }} /><col style={{ width: "20%" }} /><col style={{ width: "28%" }} />
-              <col style={{ width: "14%" }} /><col style={{ width: "18%" }} />
-            </colgroup>
-            <thead>
-              <tr><th>Nombre</th><th>Pin</th><th>Función</th><th>Termina en</th><th>Conector</th><th>Vista delantera</th></tr>
-            </thead>
-            {chunks.map((ch, i) => (
-              <PinoutChunk key={i} gap={i > 0 && !ch.newPage} newPage={ch.newPage} cont={ch.cont} project={project} library={library} connectorId={shown[ch.block].id} rows={ch.rows} />
-            ))}
-          </table>
+          <PinoutTable project={project} library={library} connectors={shown} destinationOf={destinationOf} paperMm={landscape ? w : h} />
         </section>
         {shown.map((c) => {
           const def = bigConnector(library, c.library_part_id);
@@ -251,21 +229,23 @@ export default function Print({ project, setProject, library, report, destinatio
     );
   } else if (doc === "assembly" && assemblyLayout === "branches") {
     const branches = assemblyBranches(project, library, data.report.segment_diameters);
-    // Alto de la hoja menos márgenes (10 mm × 2) y encabezado.
-    const pageMm = (landscape ? w : h) - 38;
+    // Alto de la hoja menos márgenes (10 mm × 2), encabezado y el título de un breakout.
+    const pageMm = (landscape ? w : h) - 46;
+    // Todo seguido: la vista general y los breakouts, cada uno entero, los que
+    // entren en cada hoja (Martin, 2026-12-15: uno por hoja dejaba casi todo en blanco).
     sheets = (
-      <>
-        <section className="sheet" style={{ width: sheetWidth }}>
-          <SheetHeader project={project} title="Assembly · overview" />
-          <AssemblyOverview project={project} branches={branches} distances={distances} maxHeightMm={pageMm} />
-        </section>
-        {branchesWithSheet(branches).map((b) => (
-          <section key={b.num} className="sheet" style={{ width: sheetWidth }}>
-            <SheetHeader project={project} title={b.num === 0 ? "Assembly · main connector" : `Assembly · breakout ${b.num}`} />
-            <BranchFan project={project} library={library} branch={b} distances={distances} maxHeightMm={pageMm} />
-          </section>
-        ))}
-      </>
+      <section className="sheet" style={{ width: sheetWidth }}>
+        <SheetHeader project={project} title="Assembly" />
+        <AssemblyOverview project={project} branches={branches} distances={distances} maxHeightMm={pageMm} />
+        <div className="assembly-fans">
+          {branchesWithFan(branches).map((b) => (
+            <figure key={b.num} className="assembly-fan">
+              <figcaption>{b.num === 0 ? "Main connector" : `Breakout ${b.num}`}</figcaption>
+              <BranchFan project={project} library={library} branch={b} distances={distances} maxHeightMm={pageMm} />
+            </figure>
+          ))}
+        </div>
+      </section>
     );
   } else if (doc === "schematic") {
     const filter = [library.signal_types.find((t) => t.id === schematicType)?.name, schematicSearch.trim() && `"${schematicSearch.trim()}"`].filter(Boolean).join(" · ");
@@ -375,7 +355,7 @@ export default function Print({ project, setProject, library, report, destinatio
             <legend className="field-label">Drawing</legend>
             <label className="print-field">
               <select value={assemblyLayout} onChange={(e) => setAssemblyLayout(e.currentTarget.value as "branches" | "whole")}>
-                <option value="branches">Overview + one sheet per breakout</option>
+                <option value="branches">Overview + each breakout</option>
                 <option value="whole">Whole harness on one sheet</option>
               </select>
             </label>
@@ -461,97 +441,6 @@ export default function Print({ project, setProject, library, report, destinatio
 
       <div className="print-preview">{sheets}</div>
     </div>
-  );
-}
-
-const GENDER_ES = { male: "macho", female: "hembra" } as const;
-
-/**
- * Medidas de la hoja de pinout impresa para partir los bloques (medidas en un
- * PDF de Martin, A4 apaisada): del alto del papel se van los márgenes (10 mm
- * arriba y abajo), el encabezado de la tabla que se repite en cada hoja
- * (7,4 mm) y 1,6 mm de resguardo; en la primera hoja, además, el título; antes
- * de un conector que no es el primero, el espacio que lo separa.
- */
-const PINOUT_PAGE_LOSS_MM = 29;
-const PINOUT_TITLE_MM = 9;
-const PINOUT_GAP_MM = 3.5;
-
-/**
- * Desde cuántas vías la cara dibujada va además en una hoja aparte, en grande
- * (Martin: en la columna no se leían los números de la ECU, el interco y el motor).
- */
-const BIG_CONNECTOR_WAYS = 25;
-const bigConnector = (library: Library, partId: number) => {
-  const def = library.connector_defs.find((d) => d.part_id === partId);
-  return def && def.cavities.length >= BIG_CONNECTOR_WAYS && connectorFace(def, MIL) ? def : undefined;
-};
-
-/** Un tramo de un conector en la hoja de pinout: nombre, conector y vista ocupan todo su alto. */
-function PinoutChunk({ gap, newPage, cont, project, library, connectorId, rows }: {
-  /** Va a continuación del tramo anterior, separado por un espacio. */
-  gap: boolean;
-  newPage: boolean;
-  cont: boolean;
-  project: ProjectData;
-  library: Library;
-  connectorId: number;
-  rows: ReturnType<typeof pinoutRows>;
-}) {
-  const c = project.connector_instances.find((x) => x.id === connectorId)!;
-  const def = library.connector_defs.find((d) => d.part_id === c.library_part_id);
-  const photo = useConnectorImage(def?.part_id, "front");
-  const span = Math.max(rows.length, 1);
-  // La vista ocupa el alto del bloque (~4,2 mm por renglón), sin estirar los renglones.
-  const viewHeight = { "--view-h": `${pinoutViewMm(span)}mm` } as CSSProperties;
-  // Sin vista lateral por ahora (decisión de Martin): solo la delantera.
-  // Un conector pendiente igual lleva su dibujo si se sabe la pieza; la nota va debajo.
-  const views = (
-    <td rowSpan={span} className={`pinout-view${c.status === "pending" ? " pinout-pending" : ""}`} style={viewHeight}>
-      {photo ? (
-        <img src={photo} alt={`${c.short_id} front view`} />
-      ) : (
-        def && <ConnectorFaceView def={def} used={usedCavities(project, c)} fixedSide="front" />
-      )}
-      {bigConnector(library, c.library_part_id) && <div className="pinout-views-ref">vistas en grande: al final</div>}
-      {c.status === "pending" && <div className="pinout-pending-note">Falta pinout y conector — se envía después</div>}
-    </td>
-  );
-  const head = (
-    <td rowSpan={span} className="pinout-name">
-      {connectorName(c)}
-      {/* Impreso, solo el nombre (Martin, 2026-11-26). */}
-      {cont && <span className="pinout-id">(cont.)</span>}
-    </td>
-  );
-  const connectorCell = (
-    <td rowSpan={span} className="pinout-connector">
-      {def ? `${def.series ?? ""} ${def.cavities.length} vías ${GENDER_ES[def.gender]}`.trim() : ""}
-      <span className="pinout-pn">{partLabel(library, c.library_part_id)}</span>
-    </td>
-  );
-  return (
-    <>
-      {gap && (
-        <tbody aria-hidden="true" className="pinout-gap"><tr><td colSpan={6} /></tr></tbody>
-      )}
-      <tbody className={newPage ? "pinout-block pinout-new-page" : "pinout-block"}>
-        {rows.length === 0 ? (
-          <tr>{head}<td /><td /><td />{connectorCell}{views}</tr>
-        ) : (
-          rows.map((r, i) => (
-            <tr key={r.pin + i}>
-              {i === 0 && head}
-              <td className="pinout-pin">{r.pin}</td>
-              <td className={r.fn === "n/c" ? "pinout-nc" : undefined}>{r.fn}</td>
-              <td>{r.goesTo}</td>
-              {i === 0 && connectorCell}
-              {i === 0 && views}
-            </tr>
-          ))
-        )}
-      </tbody>
-    </>
   );
 }
 

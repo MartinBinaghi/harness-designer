@@ -257,6 +257,19 @@
   break-inside: avoid;
 }
 
+/* Copia de los renglones que se mide para paginar (PinoutTable): ocupa su lugar, sin verse ni imprimirse. */
+.pinout-measure {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+@media print {
+  .pinout-measure {
+    display: none;
+  }
+}
+
 .pinout-new-page {
   break-before: page;
 }
@@ -425,6 +438,28 @@ svg.assembly {
   text-transform: uppercase;
 }
 
+/* Un dibujo por breakout, dos por renglón si entran. inline-block: no se corta entre dos hojas. */
+.assembly-fans {
+  margin-top: 5mm;
+}
+
+.assembly-fan {
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+  margin: 0 3mm 3mm 0;
+}
+
+.assembly-fan figcaption {
+  font-size: 11pt;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.assembly-fan svg.assembly {
+  margin-top: 0;
+}
+
 /* Hoja de armado por breakouts: listas de salidas de cada breakout (como la hoja a mano). */
 .assembly-lists {
   display: grid;
@@ -436,6 +471,7 @@ svg.assembly {
 
 .assembly-list {
   break-inside: avoid;
+  margin: 0; /* el de toda <section> empujaba una hoja en blanco */
 }
 
 .assembly-list h4 {
