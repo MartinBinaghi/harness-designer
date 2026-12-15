@@ -145,6 +145,16 @@ assert.ok(at(rear41, "B").x < 0 && at(rear41, "W").x > 0);
 // Hembra del mismo inserto: su cara es la vista trasera del macho.
 assert.deepEqual(connectorFace(def("MIL-DTL-26482 II", "female", ids41.map((id): [string, string] => [id, "20"]), "20"), mil)!.cavities, rear41.cavities);
 
+// Inserto 16-26 (fotos del receptáculo MS3470 16-26 de pines). Cara: A arriba, R y P a la izquierda, H y J abajo,
+// b y c en la columna del centro; lado cables, al revés: B a la izquierda de la A y R a la derecha.
+const ids26 = [..."ABCDEFGHJKLMNPRSTUVWXYZabc"].map((id): [string, string] => [id, "20"]);
+const ms26p = connectorFace(def("MIL-DTL-26482 II", "male", ids26, "16"), mil)!;
+assert.deepEqual([ms26p.numbering, ms26p.cavities.length], ["datasheet", 26]);
+assert.ok(at(ms26p, "A").x === 0 && at(ms26p, "B").x > 0 && at(ms26p, "R").x < 0 && at(ms26p, "P").x < at(ms26p, "R").x);
+assert.ok(at(ms26p, "J").x < 0 && at(ms26p, "H").x > 0 && at(ms26p, "H").y > at(ms26p, "X").y);
+assert.ok(at(ms26p, "b").x === 0 && at(ms26p, "c").x === 0 && at(ms26p, "b").y < at(ms26p, "c").y && at(ms26p, "c").y < at(ms26p, "X").y);
+assert.ok(at(wireSide(ms26p), "B").x < 0 && at(wireSide(ms26p), "R").x > 0 && at(wireSide(ms26p), "a").x > 0);
+
 // Delphi GT 150 de 3 vías: en línea, ovalada, A a la derecha en la cara de acople de la hembra (dato de Martin).
 const gt3 = connectorFace(def("GT 150", "female", [["A", "GT 150"], ["B", "GT 150"], ["C", "GT 150"]]), mil)!;
 assert.equal(gt3.shape, "hull");

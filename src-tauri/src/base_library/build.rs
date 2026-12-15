@@ -720,6 +720,27 @@ mod tests {
     }
 
     #[test]
+    fn shell_16_receptacle_carries_the_pins_and_mates_the_socket_plug() {
+        let base = base_library();
+        let receptacle = def_by_pn(&base, "MS3470L16-26P");
+        let plug = def_by_pn(&base, "MS3476L16-26S");
+        assert_eq!(
+            (receptacle.gender.as_str(), plug.gender.as_str()),
+            ("male", "female")
+        );
+        assert_eq!(receptacle.counterpart_id, Some(plug.part_id));
+        assert_eq!(plug.counterpart_id, Some(receptacle.part_id));
+        assert_eq!(receptacle.cavities.len(), 26);
+        assert_eq!(receptacle.cavities, plug.cavities);
+        // Los mismos contactos y tapón que los otros conectores de la familia.
+        let pins = def_by_pn(&base, "MS3476L24-61P");
+        let sockets = def_by_pn(&base, "MS3470A24-61S");
+        assert_eq!(receptacle.contact_part_id, pins.contact_part_id);
+        assert_eq!(plug.contact_part_id, sockets.contact_part_id);
+        assert_eq!(receptacle.seal_plug_part_id, pins.seal_plug_part_id);
+    }
+
+    #[test]
     fn srg_loom_connectors_carry_the_cavity_sizes_of_the_sheet() {
         let base = base_library();
         let count = |pn: &str, size: &str| {

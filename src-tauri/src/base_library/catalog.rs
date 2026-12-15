@@ -312,6 +312,13 @@ const MIL_41: &[&str] = &[
     "r", "s", "t",
 ];
 
+/// Vías del inserto 16-26 de MIL-DTL-26482 Serie 2 (las del 16-26 de
+/// MIL-STD-1560, confirmado con fotos del receptáculo de Martin).
+const MIL_26: &[&str] = &[
+    "A", "B", "C", "D", "E", "F", "G", "H", "J", "K", "L", "M", "N", "P", "R", "S", "T", "U", "V",
+    "W", "X", "Y", "Z", "a", "b", "c",
+];
+
 pub(super) const OTHER_HOUSINGS: &[Housing] = &[
     Housing {
         part_number: "1J0 973 724",
@@ -431,6 +438,37 @@ pub(super) const OTHER_HOUSINGS: &[Housing] = &[
         seal_plug: Some("MS27488-20"),
         without_contacts: false,
     },
+    // Fotos de Martin (2026-12-15) y marcado confirmado por Martin (L y P):
+    // receptáculo de brida cuadrada, el de pines. Su ficha, de sockets, no la
+    // tiene en la mano: la letra del acabado es la misma por defecto.
+    Housing {
+        part_number: "MS3470L16-26P",
+        manufacturer: "MIL-DTL-26482",
+        series: "MIL-DTL-26482 II",
+        gender: "male",
+        contact_size: "20",
+        shell_size: Some("16"),
+        suggested_termination: Some("boot"),
+        cavities: MIL_26,
+        description: "MIL-DTL-26482 Series 2 bayonet wall-mount receptacle, square flange, shell 16, 26 × size 20 pin contacts",
+        contacts: MIL_20_PIN,
+        seal_plug: Some("MS27488-20"),
+        without_contacts: false,
+    },
+    Housing {
+        part_number: "MS3476L16-26S",
+        manufacturer: "MIL-DTL-26482",
+        series: "MIL-DTL-26482 II",
+        gender: "female",
+        contact_size: "20",
+        shell_size: Some("16"),
+        suggested_termination: Some("boot"),
+        cavities: MIL_26,
+        description: "MIL-DTL-26482 Series 2 bayonet plug, shell 16, 26 × size 20 socket contacts (finish letter to confirm on the part)",
+        contacts: MIL_20_SOCKET,
+        seal_plug: Some("MS27488-20"),
+        without_contacts: false,
+    },
     // El conector del MoTeC SDL (manual del SDL, apéndice N, donde figura como
     // "AS6-14-35SN"; el número de Deutsch va sin el primer guion). Inserto 14-35
     // de MIL-STD-1560: 37 vías 22D numeradas 1 a 37. Banda roja = traba N.
@@ -524,7 +562,10 @@ pub(super) const PREVIOUS_NUMBERS: &[(&str, &str)] = &[
 ];
 
 /// Carcasas sueltas que enchufan entre sí: (macho, hembra).
-pub(super) const MATED_HOUSINGS: &[(&str, &str)] = &[("MS3476L24-61P", "MS3470A24-61S")];
+pub(super) const MATED_HOUSINGS: &[(&str, &str)] = &[
+    ("MS3476L24-61P", "MS3470A24-61S"),
+    ("MS3470L16-26P", "MS3476L16-26S"),
+];
 
 /// Conectores del arnés para la ECU Marelli SRG 140/141, de la hoja "SRG14x
 /// connectors" y las fotos de Martin (2026-11-06). Van con el nombre de la hoja

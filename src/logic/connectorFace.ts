@@ -11,7 +11,8 @@
  * - MIL-DTL-38999: coordenadas de cada contacto de MIL-STD-1560.
  * - MIL-DTL-26482 Serie 2: el mismo arreglo de MIL-STD-1560 con esas vías
  *   (el 24-61 del MS3476L24-61P coincide con el 25-61: comparado letra por
- *   letra con fotos de la pieza que pasó Martin).
+ *   letra con fotos de la pieza que pasó Martin; el 16-26 es el mismo en las dos
+ *   normas, comparado con fotos del receptáculo y el catálogo de Conesys).
  * - MIL-DTL-26482 Serie 2 inserto 20-41 (no está en MIL-STD-1560): anillos leídos
  *   de las fotos del MS3476A20-41P; cada vía coincide con el reparto parejo.
  * - AMP Superseal 1.0 (26 y 34 vías, los del MoTeC PDM30/M1): vista trasera de
