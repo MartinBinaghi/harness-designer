@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { Handle, Position, BaseEdge, EdgeLabelRenderer, getStraightPath, type Node as FlowNode, type Edge, type NodeProps, type EdgeProps } from "@xyflow/react";
-import type { HarnessNodeData, Issue, SegmentEdgeData } from "./flowData";
+import { memo } from "react";
+import { Handle, Position, type Node as FlowNode, type NodeProps } from "@xyflow/react";
+import type { HarnessNodeData } from "./flowData";
+import { IssueDot } from "./IssueDot";
+import { SegmentEdge } from "./SegmentEdge";
 
-/** Cómo se dibuja cada nodo y cada segmento del diagrama (componentes de React Flow). */
+/** Cómo se dibuja cada nodo del diagrama (componente de React Flow); los tramos, en SegmentEdge. */
 
 /**
  * Handles invisibles en el centro (los segmentos van de centro a centro y el
@@ -33,13 +35,8 @@ function CenterHandles() {
   );
 }
 
-function IssueDot({ issue }: { issue: Issue | null }) {
-  if (!issue) return null;
-  return <span className={`status-dot status-dot-${issue}`} title={issue === "error" ? "Has errors (see Checks)" : "Has warnings (see Checks)"} />;
-}
-
-function HarnessNode({ data }: NodeProps<FlowNode<HarnessNodeData>>) {
-  const d = data;
+/** Mientras se arrastra solo cambia su lugar, que lo pone React Flow: se redibuja si cambia lo que muestra. */
+const HarnessNode = memo(function HarnessNode({ data: d }: NodeProps<FlowNode<HarnessNodeData>>) {
   if (d.variant === "point") {
     return (
       <div className={`dg-point${d.selected ? " dg-selected" : ""}`}>
@@ -89,7 +86,7 @@ function HarnessNode({ data }: NodeProps<FlowNode<HarnessNodeData>>) {
       )}
     </div>
   );
-}
+}, (before, after) => before.data === after.data);
 
 function GroundSymbol() {
   return (
@@ -99,87 +96,6 @@ function GroundSymbol() {
       <line x1="3" y1="8" x2="9" y2="8" />
       <line x1="5" y1="11" x2="7" y2="11" />
     </svg>
-  );
-}
-
-function SegmentEdge({ id, sourceX, sourceY, targetX, targetY, data }: EdgeProps<Edge<SegmentEdgeData>>) {
-  const [path, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY });
-  const d = data!;
-  const strong = d.selected || d.highlight !== "none";
-  const stroke = strong ? "var(--accent)" : "var(--text-muted)";
-  const strokeWidth = d.highlight === "wire" || d.selected ? 4 : d.highlight === "net" ? 3 : 2;
-  const [editing, setEditing] = useState(false);
-  // Enter o perder el foco confirman; un largo no válido (vacío, 0) se descarta.
-  function commitLength(text: string) {
-    if (!editing) return;
-    const mm = Number(text);
-    if (mm > 0 && mm !== d.lengthMm) d.onLengthChange(mm);
-    setEditing(false);
-  }
-  const labelStyle = { transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` };
-  return (
-    <>
-      <BaseEdge id={id} path={path} style={{ stroke, strokeWidth }} interactionWidth={16} />
-      <EdgeLabelRenderer>
-        {editing ? (
-          <input
-            className="dg-edge-input nodrag nopan"
-            style={labelStyle}
-            type="number"
-            min={1}
-            defaultValue={d.lengthMm}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-            onBlur={(e) => commitLength(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commitLength(e.currentTarget.value);
-              if (e.key === "Escape") setEditing(false);
-              e.stopPropagation();
-            }}
-            aria-label="Segment length (mm)"
-          />
-        ) : (
-          <div className="dg-edge-label-group nodrag nopan" style={labelStyle}>
-            <button
-              className={`dg-edge-label${d.selected ? " dg-edge-label-selected" : ""}`}
-              onClick={d.onSelect}
-              onDoubleClick={() => setEditing(true)}
-              title="Double-click to edit the length"
-            >
-              <IssueDot issue={d.issue} />
-              {d.label}
-              {d.diameter && <span className="dg-muted"> · Ø{d.diameter}</span>}
-            </button>
-            {d.selected && (
-              // stopPropagation: el label vive en otra capa (portal), pero el click igual
-              // sube por React hasta el segmento, que lo volvería a seleccionar.
-              <button
-                className="dg-edge-action"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  d.onSplit();
-                }}
-                title="Split this segment in two with a breakout in the middle"
-              >
-                + breakout
-              </button>
-            )}
-          </div>
-        )}
-        {d.markers.map((m) => (
-          <div
-            key={m.label}
-            className="dg-marker"
-            style={{
-              transform: `translate(-50%, -50%) translate(${sourceX + (targetX - sourceX) * m.t}px, ${sourceY + (targetY - sourceY) * m.t}px)`,
-            }}
-          >
-            <span className="dg-marker-dot" />
-            <span className="dg-marker-label">{m.label}</span>
-          </div>
-        ))}
-      </EdgeLabelRenderer>
-    </>
   );
 }
 

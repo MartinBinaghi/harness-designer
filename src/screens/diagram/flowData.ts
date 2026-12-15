@@ -3,6 +3,9 @@ import type { Library } from "../../model/library";
 import type { CostReport } from "../../model/calc";
 import { infoFor } from "../../logic/nodeLabels";
 import { componentName, connectorName, spliceName } from "../../logic/names";
+import { insulationColor } from "../../logic/sheets";
+import { isBlock } from "../../logic/diagramLayout";
+import type { RootedTree, ScaledNode } from "../../logic/diagramScale";
 
 /** Qué muestra cada nodo y cada segmento del diagrama, armado desde el proyecto (sin React). */
 
@@ -59,12 +62,44 @@ export interface HarnessNodeData extends Record<string, unknown> {
   distanceLabel: string | null;
   selected: boolean;
   issue: Issue | null;
+  /** A escala: hacia dónde sale, en cada punta, el tramo que llega a este nodo. */
+  scaled: Pick<ScaledNode, "entry" | "exit"> | null;
+}
+
+/** Píxeles por milímetro de diámetro en el dibujo libre (a escala, los mismos que los largos). */
+export const PX_PER_MM = 1.2;
+
+/** Lo que lleva un tramo en una punta, de ahí para adentro. */
+export type EndPiece = "boot" | "sleeve" | "mold" | null;
+
+/** Cuánto ocupa cada pieza sobre el tramo (mm), en el dibujo. */
+export const PIECE_MM: Record<Exclude<EndPiece, null>, number> = { boot: 37, sleeve: 22, mold: 20 };
+
+/** Una punta del tramo en el dibujo. */
+export interface SegmentEnd {
+  /** Conector o masa (un bloque); si no, un breakout o punto. */
+  block: boolean;
+  /** En un breakout: el nodo por donde llega el tronco, y si este tramo es ese. */
+  parentId: string | null;
+  isTrunk: boolean;
+  piece: EndPiece;
+  /** Diámetro (mm) de lo más grueso que llega al nodo: la boca de su boot o molde. */
+  widestMm: number;
+  /** Los tramos que salen juntos por la punta del boot de un breakout: a qué nodo va cada uno y cuánto mide el mazo (mm). */
+  bootTip: { nodeIds: string[]; mm: number } | null;
 }
 
 /** Lo que se muestra de un segmento; las acciones las agrega la pantalla (`SegmentEdgeData`). */
 export interface SegmentInfo {
   label: string;
   diameter: string | null;
+  /** Diámetro final (mm); 0 si todavía no pasa ningún cable. */
+  diameterMm: number;
+  /** Tiene un termo asignado: se ve negro. Si no, se ven los cables. */
+  covered: boolean;
+  /** El color de cada cable que pasa. */
+  wireColors: string[];
+  ends: [SegmentEnd, SegmentEnd];
   /** Splices/componentes sobre el segmento: posición 0..1 desde el nodo A. */
   markers: { label: string; t: number }[];
   lengthMm: number;
@@ -74,6 +109,8 @@ export interface SegmentInfo {
 }
 
 export interface SegmentEdgeData extends SegmentInfo, Record<string, unknown> {
+  /** A escala: píxeles por mm, de los largos y de los grosores; null en el dibujo libre. */
+  scale: number | null;
   onSelect: () => void;
   onLengthChange: (mm: number) => void;
   onSplit: () => void;
@@ -116,6 +153,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
     missing: null as string | null,
     isMain: false,
     gender: null as string | null,
+    scaled: null,
   };
   if (connectors.length > 0) {
     return {
@@ -143,15 +181,43 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
   return { ...base, variant: "point", title: "", subtitle: "" };
 }
 
-/** Datos de un segmento: largo, diámetro, splices encima, resaltado. */
+/** Qué lleva el tramo `s` en la punta del nodo `nodeId`. */
+function segmentEnd(project: ProjectData, s: Segment, nodeId: number, tree: RootedTree, report: CostReport | null, diameterOf: (segmentId: number) => number): SegmentEnd {
+  const node = project.nodes.find((n) => n.id === nodeId);
+  const other = s.node_a_id === nodeId ? s.node_b_id : s.node_a_id;
+  const parent = tree.parent.get(nodeId)?.id;
+  const block = isBlock(project, nodeId);
+  const termination = (block && project.connector_instances.find((c) => c.node_id === nodeId)?.termination) || node?.termination;
+  const tip = block ? null : report?.breakout_terminations.find((b) => b.node_id === nodeId)?.boot_tip;
+  const inTip = !!tip?.segment_ids.includes(s.id);
+  const piece: EndPiece =
+    termination === "adhesive_heatshrink"
+      ? "sleeve"
+      : termination === "t_mold"
+        ? "mold"
+        : // En un breakout, el boot va sobre los tramos que salen por su punta chica.
+          (termination === "boot_straight" || termination === "boot_90") && (block || inTip)
+          ? "boot"
+          : null;
+  const atNode = project.segments.filter((x) => x.node_a_id === nodeId || x.node_b_id === nodeId);
+  const farNode = (x: Segment) => String(x.node_a_id === nodeId ? x.node_b_id : x.node_a_id);
+  const bootTip = tip && inTip ? { nodeIds: atNode.filter((x) => tip.segment_ids.includes(x.id)).map(farNode), mm: tip.diameter_mm } : null;
+  return { block, parentId: parent === undefined ? null : String(parent), isTrunk: parent === other, piece, widestMm: Math.max(...atNode.map((x) => diameterOf(x.id))), bootTip };
+}
+
+/** Datos de un segmento: largo, diámetro y cómo se ve, splices encima, resaltado. */
 export function segmentData(
   project: ProjectData,
   s: Segment,
   report: CostReport | null,
   highlight: { wire: Set<number>; net: Set<number> },
+  tree: RootedTree,
   view: Pick<DiagramView, "selection" | "issues">,
 ): SegmentInfo {
-  const diameter = report?.segment_diameters.find((x) => x.segment_id === s.id)?.final_diameter_mm;
+  const infoOf = (id: number) => report?.segment_diameters.find((x) => x.segment_id === id);
+  const diameterOf = (id: number) => infoOf(id)?.final_diameter_mm ?? 0;
+  const diameter = diameterOf(s.id);
+  const wires = new Set(infoOf(s.id)?.wire_ids);
   const onSegment = [
     ...project.splice_instances.filter((x) => x.segment_id === s.id).map((x) => ({ ...x, label: spliceName(x) })),
     ...project.component_instances.filter((x) => x.segment_id === s.id).map((x) => ({ ...x, label: componentName(x) })),
@@ -164,7 +230,11 @@ export function segmentData(
   return {
     label: `${s.length_mm} mm`,
     lengthMm: s.length_mm,
-    diameter: diameter && diameter > 0 ? diameter.toFixed(1) : null,
+    diameter: diameter > 0 ? diameter.toFixed(1) : null,
+    diameterMm: diameter,
+    covered: s.covering_library_part_id !== null,
+    wireColors: project.wire_instances.filter((w) => wires.has(w.id)).map((w) => insulationColor(w.color)),
+    ends: [segmentEnd(project, s, s.node_a_id, tree, report, diameterOf), segmentEnd(project, s, s.node_b_id, tree, report, diameterOf)],
     markers,
     highlight: highlight.wire.has(s.id) ? "wire" : highlight.net.has(s.id) ? "net" : "none",
     selected: sameSelection(view.selection, { kind: "segment", id: s.id }),

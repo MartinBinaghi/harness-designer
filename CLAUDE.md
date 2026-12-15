@@ -446,7 +446,7 @@ El gráfico es **otra vista de los mismos datos**. Editar en el gráfico actuali
 ### 10.2 Diagrama de armado (vista física)
 El arnés se arma sobre una mesa a partir de un diagrama con medidas (hoy hecho a mano). Este diagrama lo reemplaza.
 - **No escalado por defecto**: esquema libre, acomodado a gusto (estilo el croquis de la hoja WRC).
-- **Opción "a escala"**: cada segmento se dibuja proporcional a su largo real; al mover un nodo gira alrededor del nodo del que cuelga sin cambiar la distancia, y su rama lo acompaña.
+- **Opción "a escala"**: la curva de cada segmento mide su largo real (`logic/diagramScale.ts`). Se conserva el acomodo del dibujo libre: cada nodo en su fila, avanzando lo que el largo pida. Al mover un nodo va al lugar más cercano al cursor que su largo permite, y su rama lo acompaña; se guarda el dibujo libre con la fila nueva.
 - Conectores como bloques con **nombre** (lo principal: es lo que se lee en la mesa), debajo el ID, y **símbolo según género**. Sin nombre, el ID arriba. Igual en la hoja de armado impresa.
 - Breakouts como nodos chicos, con indicador de molde en T / termo con adhesivo.
 - Segmentos como líneas con **largo** y diámetro estimado.

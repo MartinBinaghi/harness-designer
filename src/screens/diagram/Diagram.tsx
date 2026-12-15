@@ -4,7 +4,8 @@ import { ReactFlow, Background, BackgroundVariant, Controls, applyNodeChanges, t
 import "@xyflow/react/dist/style.css";
 import { infoFor } from "../../logic/nodeLabels";
 import { connectorName } from "../../logic/names";
-import { constrainDrag, pxPerMm, rootedTree, scaledCenters } from "../../logic/diagramScale";
+import { minus, plus, type XY } from "../../logic/diagramPath";
+import { rootedTree } from "../../logic/diagramScale";
 import { BLOCK_SIZE, POINT_SIZE, autoLayout, isBlock, rootNodeId } from "../../logic/diagramLayout";
 import { addBranch, assignConnector, connectNodes, deleteNode, deleteSegment, newNode, setSegmentLength, splitSegment } from "../../logic/projectEdit";
 import type { Finding, ProjectData, Selection } from "../../model/project";
@@ -12,6 +13,7 @@ import type { Library } from "../../model/library";
 import type { CostReport, GaugeFacts, PinDestinations, RouteLeg } from "../../model/calc";
 import { NodeDialog } from "./NodeDialog";
 import { edgeTypes, nodeTypes } from "./elements";
+import { useDiagramScale } from "./useDiagramScale";
 import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type SegmentEdgeData } from "./flowData";
 
 /**
@@ -47,8 +49,8 @@ export default function Diagram({ project, setProject, library, findings, select
   const [highlight, setHighlight] = useState<{ wire: Set<number>; net: Set<number> }>({ wire: new Set(), net: new Set() });
   const [flowNodes, setFlowNodes] = useState<FlowNode<HarnessNodeData>[]>([]);
   const [flow, setFlow] = useState<ReactFlowInstance<FlowNode<HarnessNodeData>, Edge<SegmentEdgeData>> | null>(null);
-  // A escala: cada segmento dibujado proporcional a su largo; al arrastrar, el
-  // nodo gira alrededor de su padre sin cambiar la distancia.
+  // A escala: la curva de cada segmento mide su largo; al arrastrar, el nodo
+  // cambia de fila y avanza lo que ese largo permita (useDiagramScale).
   const [toScale, setToScale] = useState(false);
   // Tamaño real de cada nodo (lo mide React Flow), para trabajar sobre su centro.
   const sizes = useRef(new Map<string, { w: number; h: number }>());
@@ -120,13 +122,24 @@ export default function Diagram({ project, setProject, library, findings, select
     () => (project ? rootedTree(project.segments, project.nodes.map((n) => n.id), rootNodeId(project)) : null),
     [project],
   );
-  const k = useMemo(() => (project ? pxPerMm(project.segments.map((s) => s.length_mm)) : 1), [project]);
   const sizeOf = (id: number) => {
     const measured = sizes.current.get(String(id));
     if (measured) return measured;
     const fallback = project && isBlock(project, id) ? BLOCK_SIZE : POINT_SIZE;
     return { w: fallback.width, h: fallback.height };
   };
+  /** Esquina (lo que guarda el proyecto y usa React Flow) de un nodo con ese centro, y al revés. */
+  const cornerOf = (id: number, center: XY): XY => ({ x: center.x - sizeOf(id).w / 2, y: center.y - sizeOf(id).h / 2 });
+  const centerAt = (id: number, corner: XY): XY => ({ x: corner.x + sizeOf(id).w / 2, y: corner.y + sizeOf(id).h / 2 });
+  /** El dibujo libre: donde lo dejó el usuario o, si no, el layout automático. */
+  const freeCenters = () =>
+    new Map(
+      (project?.nodes ?? []).map((n) => {
+        const corner = n.diagram_x != null && n.diagram_y != null ? { x: n.diagram_x, y: n.diagram_y } : (autoPositions?.get(n.id) ?? { x: 0, y: 0 });
+        return [n.id, centerAt(n.id, corner)];
+      }),
+    );
+  const scale = useDiagramScale({ enabled: toScale, project, tree, report, sizeOf, freeCenters });
 
   // Supr / Backspace borra el segmento o el nodo seleccionado (si se puede).
   useEffect(() => {
@@ -160,47 +173,49 @@ export default function Diagram({ project, setProject, library, findings, select
       setFlowNodes([]);
       return;
     }
-    const freePosition = (n: (typeof project.nodes)[number]) =>
-      n.diagram_x != null && n.diagram_y != null ? { x: n.diagram_x, y: n.diagram_y } : autoPositions?.get(n.id) ?? { x: 0, y: 0 };
-    // A escala: el dibujo libre solo da la dirección de cada rama.
-    let scaled: Map<number, { x: number; y: number }> | null = null;
-    if (toScale && tree) {
-      const centers = new Map(
-        project.nodes.map((n) => {
-          const p = freePosition(n);
-          const sz = sizeOf(n.id);
-          return [n.id, { x: p.x + sz.w / 2, y: p.y + sz.h / 2 }];
-        }),
-      );
-      scaled = scaledCenters(tree, centers, k);
-    }
+    const free = freeCenters();
+    const scaled = scale?.layout(free);
+    // Se conserva el tamaño medido: sin él, React Flow vuelve a medir cada nodo y
+    // mientras tanto desmonta todos los tramos (parpadeo en cada clic, y un
+    // doble clic en un largo se perdía).
+    const measured = new Map(flowNodesRef.current.map((n) => [n.id, n.measured]));
     setFlowNodes(
       project.nodes.map((n) => {
-        const c = scaled?.get(n.id);
-        const sz = sizeOf(n.id);
-        const position = c ? { x: c.x - sz.w / 2, y: c.y - sz.h / 2 } : freePosition(n);
-        return { id: String(n.id), type: "harness", position, data: nodeData(project, library, n, { selection, issues, distances, mainConnector }) };
+        const at = scaled?.get(n.id);
+        return {
+          id: String(n.id),
+          type: "harness",
+          position: cornerOf(n.id, at?.center ?? free.get(n.id)!),
+          measured: measured.get(String(n.id)),
+          zIndex: 2,
+          data: { ...nodeData(project, library, n, { selection, issues, distances, mainConnector }), scaled: at ? { entry: at.entry, exit: at.exit } : null },
+        };
       }),
     );
-  }, [project, library, autoPositions, selection, issues, distances, mainConnector, toScale, tree, k, sizeTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, library, autoPositions, selection, issues, distances, mainConnector, scale, sizeTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edges = useMemo<Edge<SegmentEdgeData>[]>(() => {
-    if (!project || !issues) return [];
-    return project.segments.map((s) => ({
+    if (!project || !issues || !tree) return [];
+    // Un tramo a un nodo que no existe no se puede dibujar (Checks lo muestra como error).
+    const nodeIds = new Set(project.nodes.map((n) => n.id));
+    return project.segments.filter((s) => nodeIds.has(s.node_a_id) && nodeIds.has(s.node_b_id)).map((s) => ({
       id: `s${s.id}`,
       source: String(s.node_a_id),
       target: String(s.node_b_id),
       sourceHandle: "c-s",
       targetHandle: "c-t",
       type: "segment",
+      // El boot de un breakout, por encima de los demás tramos que salen de ahí.
+      zIndex: [s.node_a_id, s.node_b_id].some((id) => project.nodes.find((n) => n.id === id)?.termination_segment_ids.includes(s.id)) ? 1 : 0,
       data: {
-        ...segmentData(project, s, report, highlight, { selection, issues }),
+        ...segmentData(project, s, report, highlight, tree, { selection, issues }),
+        scale: scale?.pxPerMm ?? null,
         onSelect: () => onSelect({ kind: "segment", id: s.id }),
         onLengthChange: (mm: number) => setProject(setSegmentLength(project, s.id, mm)),
         onSplit: () => split(s.id),
       },
     }));
-  }, [project, report, highlight, selection, issues, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, report, highlight, selection, issues, tree, scale, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!project) {
     return <p>Open or load a project first (Topology tab).</p>;
@@ -209,9 +224,11 @@ export default function Diagram({ project, setProject, library, findings, select
   function savePositions(dragged: FlowNode[]) {
     // Al primer arrastre se fijan las posiciones de todos los nodos (incluidas
     // las del layout automático), para que el dibujo quede como se ve. A
-    // escala, la posición buena es la ya restringida (no la del cursor).
-    const byId = new Map(flowNodesRef.current.map((n) => [Number(n.id), n.position]));
-    if (!toScale) for (const n of dragged) byId.set(Number(n.id), n.position);
+    // escala se guarda el dibujo libre con el nodo en su fila nueva: el que está
+    // a la vista, estirado, sale siempre de ese.
+    const byId = new Map(
+      scale ? [...scale.base()].map(([id, center]) => [id, cornerOf(id, center)]) : [...flowNodesRef.current, ...dragged].map((n) => [Number(n.id), n.position]),
+    );
     setProject({
       ...project!,
       nodes: project!.nodes.map((n) => {
@@ -232,24 +249,23 @@ export default function Diagram({ project, setProject, library, findings, select
         }
       }
     }
-    if (toScale && tree) {
-      const current = flowNodesRef.current;
-      const centers = new Map(
-        current.map((n) => {
-          const sz = sizeOf(Number(n.id));
-          return [Number(n.id), { x: n.position.x + sz.w / 2, y: n.position.y + sz.h / 2 }];
+    const dragging = scale && changes.find((c) => c.type === "position" && c.position && c.dragging);
+    if (dragging && dragging.type === "position") {
+      // A escala manda el largo: el nodo va a la fila del cursor, y con él lo que cuelga.
+      const id = Number(dragging.id);
+      const scaled = scale.drag(id, centerAt(id, dragging.position!));
+      setFlowNodes((nodes) =>
+        nodes.map((n) => {
+          const at = scaled.get(Number(n.id));
+          if (!at) return n;
+          const position = cornerOf(Number(n.id), at.center);
+          const before = n.data.scaled;
+          const turned = !before || before.entry.x !== at.entry.x || before.entry.y !== at.entry.y || before.exit.x !== at.exit.x || before.exit.y !== at.exit.y;
+          if (!turned && position.x === n.position.x && position.y === n.position.y) return n;
+          return { ...n, position, data: turned ? { ...n.data, scaled: { entry: at.entry, exit: at.exit } } : n.data };
         }),
       );
-      changes = changes.flatMap((c) => {
-        if (c.type !== "position" || !c.position || !c.dragging) return [c];
-        const id = Number(c.id);
-        const sz = sizeOf(id);
-        const moved = constrainDrag(tree, centers, id, { x: c.position.x + sz.w / 2, y: c.position.y + sz.h / 2 }, k);
-        return [...moved].map(([nid, center]) => {
-          const nsz = sizeOf(nid);
-          return { ...c, id: String(nid), position: { x: center.x - nsz.w / 2, y: center.y - nsz.h / 2 } };
-        });
-      });
+      return;
     }
     setFlowNodes((ns) => applyNodeChanges(changes, ns));
     if (sizeChanged && toScale) setSizeTick((t) => t + 1);
@@ -258,7 +274,7 @@ export default function Diagram({ project, setProject, library, findings, select
   // Un extremo suelto nuevo, debajo de lo que ya hay (o el primero del arnés):
   // de ahí se arrastra su "+" para dibujar las ramas.
   function addLooseNode() {
-    const placed = flowNodesRef.current.map((n) => n.position);
+    const placed = [...freeCenters()].map(([id, center]) => cornerOf(id, center));
     const x = placed.length > 0 ? Math.min(...placed.map((p) => p.x)) : 0;
     const y = placed.length > 0 ? Math.max(...placed.map((p) => p.y)) + 120 : 0;
     const id = project!.nodes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
@@ -282,17 +298,14 @@ export default function Diagram({ project, setProject, library, findings, select
     });
   }
 
-  const centerOf = (id: number) => {
-    const n = flowNodesRef.current.find((x) => x.id === String(id));
-    const sz = sizeOf(id);
-    return n ? { x: n.position.x + sz.w / 2, y: n.position.y + sz.h / 2 } : { x: 0, y: 0 };
-  };
+  // Lo que se crea se guarda en el dibujo libre, aunque a la vista esté a escala.
+  const freeCenterOf = (id: number) => freeCenters().get(id) ?? { x: 0, y: 0 };
 
   function split(segmentId: number) {
     const seg = project!.segments.find((x) => x.id === segmentId);
     if (!seg) return;
-    const a = centerOf(seg.node_a_id);
-    const b = centerOf(seg.node_b_id);
+    const a = freeCenterOf(seg.node_a_id);
+    const b = freeCenterOf(seg.node_b_id);
     const result = splitSegment(project!, segmentId, { x: (a.x + b.x) / 2 - POINT_SIZE.width / 2, y: (a.y + b.y) / 2 - POINT_SIZE.height / 2 });
     if (typeof result === "string") return setNotice(result);
     setProject(result.project);
@@ -313,7 +326,9 @@ export default function Diagram({ project, setProject, library, findings, select
       return;
     }
     if (target) return;
-    const at = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+    const dropped = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+    const shown = flowNodesRef.current.find((n) => Number(n.id) === from);
+    const at = shown ? plus(dropped, minus(freeCenterOf(from), centerAt(from, shown.position))) : dropped;
     const result = addBranch(project!, from, { x: at.x - BLOCK_SIZE.width / 2, y: at.y - BLOCK_SIZE.height / 2 });
     setProject(result.project);
     onSelect({ kind: "node", id: result.nodeId });
@@ -335,7 +350,7 @@ export default function Diagram({ project, setProject, library, findings, select
           />{" "}
           Distance from {mainConnector ? connectorName(mainConnector) : "main connector"}
         </label>
-        <label title="Draw every segment proportional to its length. Dragging a node turns it around the node it hangs from, keeping the length.">
+        <label title="Draw every segment with its real length. Dragging a node changes its row; how far it goes is set by the length.">
           <input
             type="checkbox"
             checked={toScale}

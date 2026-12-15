@@ -143,13 +143,119 @@
   border-color: var(--warning);
 }
 
+/* El arnés como se ve en la mesa (SegmentEdge): termo negro, cables en su color.
+   Los únicos colores fijos del dibujo: son los del material, no de la interfaz. */
+.diagram-canvas {
+  --tube-line: #0d1014;
+  --tube-body: #262b32;
+  --tube-light: #3c434d;
+  --tube-shine: #77818d;
+}
+
+.dg-tube-line,
+.dg-tube-body,
+.dg-tube-light,
+.dg-tube-shine,
+.dg-wire,
+.dg-wire-line,
+.dg-halo,
+.dg-empty-segment {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dg-tube-line,
+.dg-wire-line {
+  stroke: var(--tube-line);
+}
+
+.dg-tube-body {
+  stroke: var(--tube-body);
+}
+
+.dg-tube-light {
+  stroke: var(--tube-light);
+}
+
+.dg-tube-shine {
+  stroke: var(--tube-shine);
+}
+
+/* Piezas de las puntas: más brillantes el adhesivo, más mates los moldes. */
+.dg-sleeve,
+.dg-mold {
+  --tube-body: #1a1e23;
+}
+
+.dg-sleeve .dg-tube-shine {
+  stroke: #a3acb7;
+}
+
+.dg-sleeve path,
+.dg-mold path {
+  stroke-linecap: butt;
+}
+
+.dg-boot {
+  fill: var(--tube-body);
+  stroke: var(--tube-line);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.dg-boot-light {
+  fill: var(--tube-light);
+}
+
+
+.dg-piece-hub {
+  fill: var(--tube-body);
+  stroke: var(--tube-line);
+}
+
+/* Tramo por el que todavía no pasa ningún cable. */
+.dg-empty-segment {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+}
+
+/* Los textos de un tramo, desde su comienzo (como su dibujo): al moverse se traslada solo este marco. */
+.dg-segment-labels {
+  position: absolute;
+}
+
+/* Los largos y los splices, por encima de todos los tramos (los de un boot van en la capa 1) y debajo de los nodos (2). */
+.diagram-canvas .react-flow__edgelabel-renderer {
+  z-index: 1;
+}
+
+/* Elegido, o en el recorrido del cable elegido: el contorno azul, por debajo. */
+.dg-halo {
+  stroke: var(--accent);
+  opacity: 0;
+}
+
+.react-flow__edge:hover .dg-halo:not(.dg-halo-net, .dg-halo-strong) {
+  opacity: 0.2;
+}
+
+.dg-halo.dg-halo-net {
+  opacity: 0.3;
+}
+
+.dg-halo.dg-halo-strong {
+  opacity: 1;
+}
+
 /* Breakouts y puntos sin conector: un punto chico con sus notas debajo. */
 .dg-point {
   width: 14px;
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  border: 2px solid var(--text-muted);
+  border: 3px solid var(--tube-line);
   box-sizing: border-box;
   cursor: grab;
 }
@@ -183,10 +289,13 @@
   position: absolute;
   pointer-events: all;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  padding: 1px 5px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 0 4px;
+  /* El color del lienzo, para leerse donde pasa otro tramo por debajo. */
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border: 1px solid transparent;
   border-radius: 2px;
   color: var(--text);
   cursor: pointer;
@@ -200,6 +309,7 @@
 }
 
 .dg-muted {
+  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -212,16 +322,20 @@
 }
 
 .dg-marker-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--text);
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 2px;
+  background: var(--surface);
+  border: 2.5px solid var(--tube-line);
 }
 
 .dg-marker-label {
   position: absolute;
-  left: 12px;
-  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 3px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   font-family: var(--font-mono);
   font-size: 0.68rem;
   white-space: nowrap;
@@ -229,9 +343,11 @@
 }
 
 /* Controles de zoom de React Flow: sin sombra (Flat Plane Rule). */
-/* Capa propia para el lienzo: sin esto, WebView2 deja rastros de los bordes al alejar. */
+/* Capa propia para el lienzo: sin esto, WebView2 deja rastros de los bordes al alejar.
+   Con "opacity" y no "transform": esa se guarda como imagen y al alejar se achica sin
+   redibujarla, y los tubos y los cables trenzados quedaban dentados hasta hacer clic. */
 .react-flow__viewport {
-  will-change: transform;
+  will-change: opacity;
 }
 
 .react-flow__controls {
@@ -300,6 +416,9 @@
 }
 
 .dg-edge-action {
+  /* Fuera del flujo: si corriera la etiqueta al aparecer, el segundo clic de un doble clic caería al lado. */
+  position: absolute;
+  left: calc(100% + 4px);
   font-size: 0.68rem;
   padding: 1px 5px;
   border: 1px solid var(--accent);

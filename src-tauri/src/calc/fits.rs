@@ -131,35 +131,44 @@ pub fn boots_for_connector(
         .collect()
 }
 
-/// Boots rectos contra un breakout (pedidos de Martin, 2026-11-09 y 11-10): la
-/// boca grande queda en el breakout, del lado con más cables, y por la punta
-/// chica salen uno o varios tramos juntos (`Node::termination_segment_ids`; con
-/// cables que doblan en U son varios). Esa punta tiene que apretarlos: su
-/// diámetro es el de todos los cables de esos tramos en un mazo,
-/// √(Σ D²), porque cada D² ya es Σd²/f. No hay conector, así que la
-/// serie/carcasa no se pide (`connector_compatible` = true). Sin tramos
-/// elegidos, ninguno calza.
-pub fn boots_for_breakout(data: &ProjectData, library: &Library, node_id: i64) -> Vec<BootFit> {
-    let chosen: Vec<i64> = data
-        .nodes
+/// Lo que aprieta la punta chica del boot recto de un breakout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BootTip {
+    /// Los tramos que salen juntos por ella.
+    pub segment_ids: Vec<i64>,
+    /// Todos sus cables en un mazo: √(Σ D²), porque cada D² ya es Σd²/f.
+    pub diameter_mm: f64,
+}
+
+/// La punta del boot de un breakout (`Node::termination_segment_ids`; con
+/// cables que doblan en U son varios tramos). Un tramo elegido que ya no llega
+/// al nodo no cuenta. `None` sin tramos elegidos.
+fn boot_tip(data: &ProjectData, library: &Library, node_id: i64) -> Option<BootTip> {
+    let node = data.nodes.iter().find(|n| n.id == node_id)?;
+    let segment_ids: Vec<i64> = data
+        .segments
         .iter()
-        .find(|n| n.id == node_id)
-        .map(|n| n.termination_segment_ids.clone())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|&id| {
-            data.segments
-                .iter()
-                .any(|s| s.id == id && (s.node_a_id == node_id || s.node_b_id == node_id))
-        })
+        .filter(|s| s.node_a_id == node_id || s.node_b_id == node_id)
+        .map(|s| s.id)
+        .filter(|id| node.termination_segment_ids.contains(id))
         .collect();
-    let diameter = (!chosen.is_empty()).then(|| {
-        chosen
-            .iter()
-            .map(|&id| bundle_diameter_at_node_mm(data, library, id, node_id).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    });
+    let squares = segment_ids
+        .iter()
+        .map(|&id| bundle_diameter_at_node_mm(data, library, id, node_id).powi(2));
+    let diameter_mm = squares.sum::<f64>().sqrt();
+    (!segment_ids.is_empty()).then_some(BootTip {
+        segment_ids,
+        diameter_mm,
+    })
+}
+
+/// Boots rectos contra un breakout (pedidos de Martin, 2026-11-09 y 11-10): la
+/// boca grande queda en el breakout, del lado con más cables, y la punta chica
+/// tiene que apretar los tramos que salen por ella (`boot_tip`). No hay
+/// conector, así que la serie/carcasa no se pide (`connector_compatible` =
+/// true). Sin tramos elegidos, ninguno calza.
+pub fn boots_for_breakout(data: &ProjectData, library: &Library, node_id: i64) -> Vec<BootFit> {
+    let diameter = boot_tip(data, library, node_id).map(|tip| tip.diameter_mm);
     library
         .accessory_defs
         .iter()
@@ -287,6 +296,8 @@ pub struct BreakoutTerminationInfo {
     pub t_mold_options: Vec<TMoldFit>,
     /// Con boot recto; vacío con molde en T.
     pub boot_options: Vec<BootFit>,
+    /// Con boot recto: qué sale por su punta y cuánto mide (si se eligió algún tramo).
+    pub boot_tip: Option<BootTip>,
 }
 
 /// Moldes en T o boots rectos sugeridos por breakout (plan 9.5), para los nodos con esa terminación.
@@ -301,11 +312,13 @@ pub fn breakout_terminations(
                 node_id: n.id,
                 t_mold_options: t_mold_fits_for_node(data, library, n.id),
                 boot_options: Vec::new(),
+                boot_tip: None,
             }),
             Some("boot_straight") => Some(BreakoutTerminationInfo {
                 node_id: n.id,
                 t_mold_options: Vec::new(),
                 boot_options: boots_for_breakout(data, library, n.id),
+                boot_tip: boot_tip(data, library, n.id),
             }),
             _ => None,
         })
@@ -435,5 +448,17 @@ mod tests {
         let fits = t_mold_fits_for_node(&data, &library, 1); // nodo 1 solo tiene 1 segmento conectado
         assert_eq!(fits.len(), 1);
         assert!(!fits[0].fits);
+    }
+
+    #[test]
+    fn boot_tip_at_a_breakout_holds_only_the_chosen_segments_that_reach_it() {
+        let mut data = one_segment_project(1000.0, Some(1_000_000.0));
+        let mut library = Library::default();
+        library.wire_defs.push(wire_def(100, 6.0, None));
+        assert_eq!(boot_tip(&data, &library, 2), None); // sin tramos elegidos
+        data.nodes[1].termination_segment_ids = vec![1, 99]; // el 99 ya no llega al nodo
+        let tip = boot_tip(&data, &library, 2).unwrap();
+        assert_eq!(tip.segment_ids, [1]);
+        assert!((tip.diameter_mm - 6.0).abs() < 1e-9);
     }
 }

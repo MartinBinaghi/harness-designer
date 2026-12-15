@@ -55,6 +55,8 @@ export interface CoveringFit {
 
 export interface SegmentDiameterInfo {
   segment_id: number;
+  /** Los cables que pasan por el tramo. */
+  wire_ids: number[];
   bundle_diameter_mm: number;
   final_diameter_mm: number;
   covering_options: CoveringFit[];
@@ -90,6 +92,8 @@ export interface BreakoutTerminationInfo {
   t_mold_options: TMoldFit[];
   /** Con boot recto (sobre el tramo elegido); vacío con molde en T. */
   boot_options: BootFit[];
+  /** Con boot recto: los tramos que salen juntos por su punta, y el diámetro de todos en un mazo. */
+  boot_tip: { segment_ids: number[]; diameter_mm: number } | null;
 }
 
 export interface SpliceOutputGaugeFit {

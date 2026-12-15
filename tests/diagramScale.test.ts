@@ -1,42 +1,70 @@
 // Chequeo de la geometría del diagrama a escala. Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { constrainDrag, pxPerMm, rootedTree, scaledCenters, type XY } from "../src/logic/diagramScale.ts";
+import { curveLength, segmentCurve, type Size, type XY } from "../src/logic/diagramPath.ts";
+import { draggedBase, rootedTree, scaledEnds, scaledLayout, scaleFor, type ScaledNode, type ScaleShape } from "../src/logic/diagramScale.ts";
 
-const dist = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
-const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+const near = (a: number, b: number, eps = 0.5) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
-// Árbol en Y: 1 --100mm-- 2 --80mm-- 3
-//                          \--200mm-- 4
+// 1 (principal) --1000-- 2 (breakout) --300-- 3 y 4 (conectores)
+//                         \--290-- 5 (breakout) --150-- 6 (conector)
 const segments = [
-  { node_a_id: 1, node_b_id: 2, length_mm: 100 },
-  { node_a_id: 2, node_b_id: 3, length_mm: 80 },
-  { node_a_id: 2, node_b_id: 4, length_mm: 200 },
+  { node_a_id: 1, node_b_id: 2, length_mm: 1000 },
+  { node_a_id: 2, node_b_id: 3, length_mm: 300 },
+  { node_a_id: 4, node_b_id: 2, length_mm: 300 },
+  { node_a_id: 2, node_b_id: 5, length_mm: 290 },
+  { node_a_id: 5, node_b_id: 6, length_mm: 150 },
 ];
-const tree = rootedTree(segments, [1, 2, 3, 4], 1);
-const k = pxPerMm(segments.map((s) => s.length_mm));
-close(k, 140 / 80);
-
-// Dibujo libre de partida: largos visuales arbitrarios (el de 80 mm más largo que el de 200 mm).
+const tree = rootedTree(segments, [1, 2, 3, 4, 5, 6], 1);
+const size: Size = { w: 170, h: 60 };
+const shape: ScaleShape = { tree, block: (id) => ([2, 5].includes(id) ? null : size), bootTargets: (id) => (id === 2 ? [3, 4] : []), bootLength: (k) => 37 * k };
 const base = new Map<number, XY>([
   [1, { x: 0, y: 0 }],
-  [2, { x: 50, y: 0 }],
-  [3, { x: 500, y: 0 }],
-  [4, { x: 50, y: 30 }],
+  [2, { x: 500, y: 20 }],
+  [3, { x: 800, y: 100 }],
+  [4, { x: 800, y: 200 }],
+  [5, { x: 800, y: -300 }],
+  [6, { x: 1100, y: -340 }],
 ]);
-const scaled = scaledCenters(tree, base, k);
-close(dist(scaled.get(1)!, scaled.get(2)!), 100 * k);
-close(dist(scaled.get(2)!, scaled.get(3)!), 80 * k);
-close(dist(scaled.get(2)!, scaled.get(4)!), 200 * k);
-// Se respeta la dirección: 3 sigue a la derecha de 2, 4 sigue abajo.
-close(scaled.get(3)!.y, scaled.get(2)!.y);
-assert.ok(scaled.get(4)!.y > scaled.get(2)!.y);
 
-// Arrastrar 2 hacia arriba: gira alrededor de 1 sin cambiar el largo, y 3/4 lo acompañan en bloque.
-const moved = constrainDrag(tree, scaled, 2, { x: 0, y: -999 }, k);
-const after = new Map([...scaled, ...moved]);
-close(dist(after.get(1)!, after.get(2)!), 100 * k);
-close(after.get(2)!.x, 0);
-close(dist(after.get(2)!, after.get(3)!), 80 * k);
-close(dist(after.get(2)!, after.get(4)!), 200 * k);
+/** Lo que mide la curva que se dibuja para el tramo que llega a `id`. */
+function drawn(layout: Map<number, ScaledNode>, id: number, k: number) {
+  const parent = tree.parent.get(id)!.id;
+  const end = (node: number, other: number) => ({ center: layout.get(node)!.center, block: shape.block(node), boot: shape.bootTargets(node).includes(other) });
+  return curveLength(segmentCurve(...scaledEnds(end(parent, id), end(id, parent), layout.get(id)!, shape.bootLength(k))));
+}
+
+const k = scaleFor(shape, base);
+const scaled = scaledLayout(shape, base, k);
+// Cada curva mide su largo real, y cada nodo conserva su fila respecto del anterior.
+for (const [id, { id: parent, lengthMm }] of tree.parent) {
+  near(drawn(scaled, id, k), lengthMm * k);
+  near(scaled.get(id)!.center.y - scaled.get(parent)!.center.y, base.get(id)!.y - base.get(parent)!.y);
+}
+assert.ok(scaled.get(3)!.center.x > scaled.get(2)!.center.x); // sigue para el mismo lado
+
+// Una fila a la que el largo no llega: se acerca lo que da, y mide lo mismo.
+const far = new Map(base).set(6, { x: 900, y: -2000 });
+const short = scaledLayout(shape, far, k);
+near(drawn(short, 6, k), 150 * k);
+assert.ok(short.get(6)!.center.y < short.get(5)!.center.y);
+
+// Arrastrar el breakout 5 a otra fila: va a la del cursor, su rama lo sigue igual y los demás no se mueven.
+const before = scaled.get(5)!.center;
+const moved = draggedBase(shape, base, scaled, 5, { x: before.x + 40, y: before.y + 90 }, k);
+const after = scaledLayout(shape, moved, k);
+near(after.get(5)!.center.y, before.y + 90);
+near(drawn(after, 5, k), 290 * k);
+const branch = (l: typeof scaled) => [l.get(6)!.center.x - l.get(5)!.center.x, l.get(6)!.center.y - l.get(5)!.center.y];
+branch(after).forEach((v, i) => near(v, branch(scaled)[i]));
+for (const still of [1, 2, 3, 4]) assert.deepEqual(after.get(still)!.center, scaled.get(still)!.center);
+// El dibujo libre no se estira: solo cambia la fila.
+near(moved.get(5)!.x, base.get(5)!.x, 2);
+
+// El principal se mueve libre, con todo el arnés.
+const all = scaledLayout(shape, draggedBase(shape, base, scaled, 1, { x: 40, y: -30 }, k), k);
+for (const id of tree.order) {
+  near(all.get(id)!.center.x - scaled.get(id)!.center.x, 40);
+  near(all.get(id)!.center.y - scaled.get(id)!.center.y, -30);
+}
 
 console.log("diagram scale: ok");

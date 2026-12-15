@@ -207,6 +207,9 @@ pub(crate) fn final_diameter_at_node_mm(
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SegmentDiameterInfo {
     pub segment_id: i64,
+    /// Los cables que pasan por el tramo (por cualquiera de sus pedazos): el
+    /// diagrama los dibuja donde no hay termo.
+    pub wire_ids: Vec<i64>,
     pub bundle_diameter_mm: f64,
     pub final_diameter_mm: f64,
     pub covering_options: Vec<CoveringFit>,
@@ -215,11 +218,24 @@ pub struct SegmentDiameterInfo {
 /// Diámetros y termo sugerido por segmento (plan 9.5), para los segmentos que
 /// tienen al menos un cable.
 pub fn segment_diameters(data: &ProjectData, library: &Library) -> Vec<SegmentDiameterInfo> {
+    let spans = segment_spans(data);
+    let wires_of = |segment_id: i64| {
+        let mut ids: Vec<i64> = spans
+            .get(&segment_id)
+            .into_iter()
+            .flatten()
+            .flat_map(|span| span.wire_ids.iter().copied())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    };
     data.segments
         .iter()
         .filter(|s| bundle_diameter_mm(data, library, s.id) > 0.0)
         .map(|s| SegmentDiameterInfo {
             segment_id: s.id,
+            wire_ids: wires_of(s.id),
             bundle_diameter_mm: bundle_diameter_mm(data, library, s.id),
             final_diameter_mm: segment_final_diameter_mm(data, library, s.id),
             covering_options: coverings_for_segment(data, library, s.id),
@@ -335,6 +351,8 @@ mod tests {
         // Al boot de X1 llegan solo los dos de su lado.
         assert!((bundle_diameter_at_node_mm(&data, &library, 1, 1) - two).abs() < 1e-9);
         assert!((bundle_diameter_at_node_mm(&data, &library, 1, 2) - three).abs() < 1e-9);
+        // Para dibujarlo: los de los dos pedazos, sin repetir.
+        assert_eq!(segment_diameters(&data, &library)[0].wire_ids, [1, 2, 3, 4]);
     }
 
     #[test]

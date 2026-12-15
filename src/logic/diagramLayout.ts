@@ -1,5 +1,5 @@
 import type { ProjectData } from "../model/project";
-import type { XY } from "./diagramScale";
+import type { XY } from "./diagramPath";
 
 /**
  * Dónde va cada nodo del diagrama de armado cuando todavía no tiene posición

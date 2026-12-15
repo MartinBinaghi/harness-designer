@@ -1,6 +1,6 @@
 // Chequeo de las hojas imprimibles (lista de corte, pinout, etiquetas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { assemblyBranches, colorWord, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
+import { assemblyBranches, colorWord, insulationColor, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
 import type { Library } from "../src/model/library.ts";
 import type { ProjectData } from "../src/model/project.ts";
 import type { PinDestinations } from "../src/model/calc.ts";
@@ -184,6 +184,10 @@ assert.equal(colorWord("#7f00ff"), "violet");
 // Doble color: base y raya.
 assert.deepEqual(wireColors("orange / white"), ["orange", "white"]);
 assert.deepEqual(wireColors(null), []);
+// Para dibujar el cable: el tono del aislante, un código hex con o sin "#", y gris si no se entiende.
+assert.equal(insulationColor("RED/white"), insulationColor("red"));
+assert.equal(insulationColor("FF0000"), "#ff0000");
+assert.equal(insulationColor("violeta"), insulationColor(null));
 assert.equal(swatchBackground("red"), "red");
 assert.equal(swatchBackground("orange/white"), "linear-gradient(135deg, orange 50%, white 50%)");
 assert.equal(colorWord(null), "—");
