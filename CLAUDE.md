@@ -446,10 +446,11 @@ El gráfico es **otra vista de los mismos datos**. Editar en el gráfico actuali
 ### 10.2 Diagrama de armado (vista física)
 El arnés se arma sobre una mesa a partir de un diagrama con medidas (hoy hecho a mano). Este diagrama lo reemplaza.
 - **No escalado por defecto**: esquema libre, acomodado a gusto (estilo el croquis de la hoja WRC).
-- **Opción "a escala"**: la curva de cada segmento mide su largo real (`logic/diagramScale.ts`). Se conserva el acomodo del dibujo libre: cada nodo en su fila, avanzando lo que el largo pida. Al mover un nodo va al lugar más cercano al cursor que su largo permite, y su rama lo acompaña; se guarda el dibujo libre con la fila nueva.
+- **Opción "a escala"**: la curva de cada segmento mide su largo real (`logic/diagramScale.ts`). Se conserva el acomodo del dibujo libre: cada nodo en su fila, avanzando lo que el largo pida. Al mover un nodo va al lugar más cercano al cursor que su largo permite, y su rama lo acompaña; se guarda el dibujo libre con la fila nueva (o del otro lado, a la misma distancia, si se lo cruzó).
 - Conectores como bloques con **nombre** (lo principal: es lo que se lee en la mesa), debajo el ID, y **símbolo según género**. Sin nombre, el ID arriba. Igual en la hoja de armado impresa.
 - Breakouts como nodos chicos, con indicador de molde en T / termo con adhesivo.
-- Segmentos como líneas con **largo** y diámetro estimado.
+- Segmentos **como se ven en la mesa** (Martin, 2026-12-15): con su grosor real (1,2 px por mm de diámetro; a escala, la misma escala que los largos), **negros si tienen un termo asignado, con los cables trenzados en sus colores si no**, y punteados si todavía no pasa ningún cable. Son curvas (`logic/diagramPath.ts`): la rama sale siguiendo el tronco y llega derecha a la parte de atrás del conector. Al lado, el **largo** y el diámetro estimado.
+- En cada punta, la pieza que lleva (boot, molde o termo con adhesivo). Los tramos de la punta de un boot de breakout salen juntos por él; si alguno es muy corto, el boot se dibuja más corto.
 - Splices (en su posición sobre el segmento), masas y componentes con símbolo propio.
 - **Distancia acumulada opcional** desde el conector principal hasta cada breakout, conector y masa (ej. "a 450 mm de X1"), para marcar en la mesa desde un único punto de referencia.
 - Conectores pendientes y elementos con errores, resaltados.
@@ -480,7 +481,7 @@ El arnés se arma sobre una mesa a partir de un diagrama con medidas (hoy hecho 
 ### 10.5 Tecnología
 - **React Flow** para el editor de nodos/conexiones (arrastrar, conectar, zoom, selección; renderiza en SVG, facilita exportar/imprimir).
 - Layout automático propio de árbol (una columna por nivel, una fila por rama final), sin librería: elkjs se probó y se descartó (ver bitácora).
-- Segmentos como líneas rectas o quebradas; curvas a mano quedan para después.
+- Segmentos como curvas de Bézier que calcula el programa (no se acomodan a mano). Cada tramo se dibuja relativo a su comienzo, así al mover una rama solo se traslada.
 
 ---
 

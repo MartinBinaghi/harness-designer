@@ -68,10 +68,8 @@ export interface ScaleShape {
   tree: RootedTree;
   /** Tamaño del bloque de un conector o masa; null en un breakout o punto. */
   block: (id: number) => Size | null;
-  /** Los nodos a los que van los tramos que salen juntos por el boot de un breakout (vacío si no tiene). */
-  bootTargets: (id: number) => number[];
-  /** Largo del boot de un breakout, en el dibujo, a `pxPerMm`. */
-  bootLength: (pxPerMm: number) => number;
+  /** El boot de un breakout: a qué nodos van los tramos que salen juntos por él, y su largo. Null si no tiene. */
+  boot: (id: number) => { targets: number[]; lengthMm: number } | null;
 }
 
 /** Dónde queda un nodo a escala, y hacia dónde sale su tramo en cada punta. */
@@ -83,18 +81,20 @@ export interface ScaledNode {
   exit: XY;
 }
 
+/** Una punta de un tramo: un bloque, el boot de un breakout (`boot`: su largo en píxeles) o un punto. */
+interface ScaledEnd {
+  center: XY;
+  block: Size | null;
+  boot: number | null;
+}
+
 /** Lo menos que avanza un tramo por cada píxel que se corre de fila: más parado que esto, se acerca a la fila del anterior. */
 const MIN_ADVANCE = 0.36;
 
 /** Las puntas de un tramo a escala, con el nodo lejano en `center`. El diagrama lo dibuja con esta misma función. */
-export function scaledEnds(
-  from: { center: XY; block: Size | null; boot: boolean },
-  to: { center: XY; block: Size | null; boot: boolean },
-  { entry, exit }: Pick<ScaledNode, "entry" | "exit">,
-  bootLength: number,
-): [PathEnd, PathEnd] {
-  const end = (node: typeof from, out: XY, trunk: boolean) =>
-    node.block ? blockEnd(node.center, node.block, out) : node.boot ? bootEnd(node.center, out, bootLength) : hubEnd(node.center, out, trunk);
+export function scaledEnds(from: ScaledEnd, to: ScaledEnd, { entry, exit }: Pick<ScaledNode, "entry" | "exit">): [PathEnd, PathEnd] {
+  const end = (node: ScaledEnd, out: XY, trunk: boolean) =>
+    node.block ? blockEnd(node.center, node.block, out) : node.boot !== null ? bootEnd(node.center, out, node.boot) : hubEnd(node.center, out, trunk);
   return [end(from, exit, false), end(to, entry, true)];
 }
 
@@ -103,25 +103,34 @@ function strut(shape: ScaleShape, base: Map<number, XY>, id: number, parentId: n
   const here = base.get(id) ?? { x: 0, y: 0 };
   const there = base.get(parentId) ?? { x: 0, y: 0 };
   const axis = snapped(minus(here, there));
-  const toward = (hub: number, from: XY) => shape.bootTargets(hub).map((t) => minus(base.get(t) ?? from, from));
-  const bootAtParent = shape.bootTargets(parentId).includes(id);
-  const bootHere = shape.bootTargets(id).includes(parentId);
+  /** El boot del breakout `hub`, si el tramo a `other` sale por él. */
+  const bootFor = (hub: number, other: number) => {
+    const boot = shape.boot(hub);
+    return boot?.targets.includes(other) ? boot : null;
+  };
+  const toward = (targets: number[], from: XY) => targets.map((t) => minus(base.get(t) ?? from, from));
+  const bootThere = bootFor(parentId, id);
+  const bootHere = bootFor(id, parentId);
   const trunk = parentAxis ?? axis;
-  const exit = shape.block(parentId) ? axis : bootAtParent ? bootOut(toward(parentId, there), trunk) : branchOut(minus(here, there), trunk);
-  const entry = bootHere ? bootOut(toward(id, here), axis) : { x: -axis.x, y: -axis.y };
-  const from = { center: there, block: shape.block(parentId), boot: bootAtParent };
-  const to = { center: here, block: shape.block(id), boot: bootHere };
-  const bootLength = shape.bootLength(pxPerMm);
-  const [a, b] = scaledEnds(from, to, { entry, exit }, bootLength);
+  const exit = shape.block(parentId) ? axis : bootThere ? bootOut(toward(bootThere.targets, there), trunk) : branchOut(minus(here, there), trunk);
+  const entry = bootHere ? bootOut(toward(bootHere.targets, here), axis) : { x: -axis.x, y: -axis.y };
+  const from = { center: there, block: shape.block(parentId), boot: bootThere && bootThere.lengthMm * pxPerMm };
+  const to = { center: here, block: shape.block(id), boot: bootHere && bootHere.lengthMm * pxPerMm };
+  const [a, b] = scaledEnds(from, to, { entry, exit });
   const gap = minus(b.at, a.at);
+  // Lo más corto que puede ser: los boots, que no doblan, uno a continuación del
+  // otro. De ahí en más, más estirado es siempre más largo.
+  const still = { x: 0, y: 0 };
+  const shortest = plus(plus(still, a.out, a.fixedLead ? a.lead : 0), b.out, b.fixedLead ? -b.lead : 0);
   // Cuánto se corre de fila: se conserva. Cuánto avanza: lo que pida el largo.
-  const across = minus(gap, plus({ x: 0, y: 0 }, axis, dot(gap, axis)));
+  const rest = minus(gap, shortest);
+  const across = minus(rest, plus(still, axis, dot(rest, axis)));
   const row = Math.hypot(across.x, across.y);
-  const curve = (g: XY) => segmentCurve({ ...a, at: { x: 0, y: 0 } }, { ...b, at: g });
+  const curve = (g: XY) => segmentCurve({ ...a, at: still }, { ...b, at: g });
   /** La distancia entre las puntas para un "estirado" `t`: hasta 1 va en diagonal hacia su fila; de ahí en más, avanza por ella. */
   const gapAt = (t: number): XY => {
     const toRow = Math.min(t, 1);
-    return plus(plus({ x: 0, y: 0 }, across, toRow), axis, row * MIN_ADVANCE * toRow + Math.max(0, t - 1));
+    return plus(plus(shortest, across, toRow), axis, row * MIN_ADVANCE * toRow + Math.max(0, t - 1));
   };
   return { axis, entry, exit, gapAt, lengthAt: (t: number) => curveLength(curve(gapAt(t))), center: (g: XY, parentCenter: XY): XY => plus(plus(parentCenter, minus(a.at, there)), plus(g, minus(here, b.at))) };
 }
@@ -138,6 +147,8 @@ function stretched(s: ReturnType<typeof strut>, length: number, parentCenter: XY
   return s.center(s.gapAt((low + high) / 2), parentCenter);
 }
 
+const MAX_SCALE = 3;
+
 /**
  * Píxeles por mm para que todo entre en su fila: lo que hace falta para el
  * tramo más justo, y al menos para que el más corto se vea (140 px). Con un
@@ -148,9 +159,11 @@ export function scaleFor(shape: ScaleShape, base: Map<number, XY>): number {
   if (lengths.length === 0) return 1;
   let needed = 140 / Math.min(...lengths);
   for (const [id, { id: parentId, lengthMm }] of shape.tree.parent) {
-    if (lengthMm > 0) needed = Math.max(needed, strut(shape, base, id, parentId, null, 1).lengthAt(1) / lengthMm);
+    if (lengthMm === 0) continue;
+    // Varias veces: los boots crecen con la escala, y comen parte de lo que se gana.
+    for (let i = 0; i < 8 && needed < MAX_SCALE; i++) needed = Math.max(needed, strut(shape, base, id, parentId, null, needed).lengthAt(1) / lengthMm);
   }
-  return Math.min(3, Math.max(0.2, needed));
+  return Math.min(MAX_SCALE, Math.max(0.2, needed));
 }
 
 /** El arnés a escala, a partir del dibujo `base` (centros). Las raíces quedan donde estaban. */
@@ -175,8 +188,10 @@ export function scaledLayout(shape: ScaleShape, base: Map<number, XY>, pxPerMm: 
  * Arrastre a escala: el dibujo libre `base` con el nodo movido hacia `desired`
  * (un punto del dibujo a escala `scaled`) y lo que cuelga de él corrido igual.
  * Como un mazo agarrado de la punta, va al lugar más cercano al cursor que su
- * largo le permite. En el dibujo libre cambia solo su fila: cuánto avanza lo
- * decide el largo, y así no se estira. Una raíz se mueve libre, con todo lo suyo.
+ * largo le permite. En el dibujo libre cambia solo su fila o el lado para el que
+ * sale: cuánto avanza lo decide el largo, y así no se estira ni se achica. Una
+ * raíz se mueve libre, con todo lo suyo. Durante un arrastre, `base` y `scaled`
+ * son siempre los del comienzo: así volver al lugar lo deja como estaba.
  */
 export function draggedBase(shape: ScaleShape, base: Map<number, XY>, scaled: Map<number, ScaledNode>, id: number, desired: XY, pxPerMm: number): Map<number, XY> {
   const { tree } = shape;
@@ -192,9 +207,12 @@ export function draggedBase(shape: ScaleShape, base: Map<number, XY>, scaled: Ma
     const axis = snapped(offset);
     const side = { x: Math.abs(axis.y), y: Math.abs(axis.x) };
     const length = parent.lengthMm * pxPerMm;
-    const inRow = (row: number) =>
-      // Que avance al menos lo que hace falta para que la dirección siga siendo esa.
-      plus(plus(there, side, row), axis, Math.max(dot(minus(here, there), axis), Math.abs(row) / 2.9, 1));
+    // Si cambia de lado, queda a la misma distancia del anterior que tenía.
+    const was = minus(here, there);
+    const advance = Math.abs(dot(snapped(was), axis)) > 0 ? Math.abs(dot(was, axis)) : Math.hypot(was.x, was.y);
+    // Que avance al menos lo que hace falta para que la dirección (`snapped`) siga siendo esa.
+    const steep = axis.x === 0 ? 3.1 : 1 / 2.9;
+    const inRow = (row: number) => plus(plus(there, side, row), axis, Math.max(advance, Math.abs(row) * steep, 1));
     const reached = (row: number) => stretched(strut(shape, new Map(base).set(id, inRow(row)), id, parent.id, parentAxis, pxPerMm), length, parentCenter);
     const distance = (row: number) => {
       const to = reached(row);

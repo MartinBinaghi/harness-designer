@@ -397,14 +397,17 @@ export function colorKey(color: string | null): string {
 const INSULATION: Record<string, string> = {
   black: "#24272b", white: "#f3f1ea", grey: "#8b9299", gray: "#8b9299", red: "#cf2430", orange: "#ee7a1c", yellow: "#f2c715",
   green: "#23884a", blue: "#2458c5", violet: "#7c43b8", purple: "#7c43b8", brown: "#7c4a26", pink: "#ec8fb0", tan: "#cfae7d",
+  transparent: "#dcd9cf",
 };
+/** Palabras que el navegador acepta donde va un color, pero que no son uno. */
+const NOT_A_COLOR = new Set(["currentcolor", "inherit", "initial", "unset", "revert", "revert-layer"]);
 
 /** El color con que se dibuja un cable: el de base si es de dos, y un gris si no tiene o no se entiende. */
 export function insulationColor(color: string | null): string {
   const base = wireColors(color)[0]?.toLowerCase() ?? "";
   const hex = /^#?([0-9a-f]{6})$/.exec(base)?.[1];
   // El color es texto libre ("violeta", "light blue"): lo que no es un color que se pueda dibujar va en gris, no sin trazo.
-  const drawable = hex ? `#${hex}` : base && globalThis.CSS?.supports("color", base) ? base : null;
+  const drawable = hex ? `#${hex}` : base && !NOT_A_COLOR.has(base) && globalThis.CSS?.supports("color", base) ? base : null;
   return INSULATION[base] ?? drawable ?? "#9aa3ad";
 }
 

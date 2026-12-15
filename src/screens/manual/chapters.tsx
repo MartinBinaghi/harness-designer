@@ -212,7 +212,19 @@ export const chapters: Chapter[] = [
       <>
         <p>
           El arnés se arma con <strong>nodos</strong> (los extremos con conector, los breakouts, las masas) unidos por <strong>tramos</strong> con su largo. Lo más
-          cómodo es dibujarlo en <U>Diagram</U>; <U>Topology</U> muestra lo mismo en tablas. El dibujo no está a escala: lo que vale es el largo escrito.
+          cómodo es dibujarlo en <U>Diagram</U>; <U>Topology</U> muestra lo mismo en tablas. El dibujo se acomoda a gusto y no está a escala: lo que vale es el largo
+          escrito. Con <U>To scale</U>, cada tramo se dibuja con su largo real: al arrastrar un nodo, llega hasta donde ese largo alcanza.
+        </p>
+        <table>
+          <thead><tr><th>Un tramo…</th><th>Quiere decir</th></tr></thead>
+          <tbody>
+            <tr><td>Negro</td><td>Tiene un termo asignado (un solo cable negro se le parece, pero es más fino y sin brillo)</td></tr>
+            <tr><td>Con los cables a la vista</td><td>Todavía no tiene termo. Se ven los cables que pasan, en sus colores</td></tr>
+            <tr><td>Punteado</td><td>Todavía no pasa ningún cable</td></tr>
+          </tbody>
+        </table>
+        <p>
+          El grueso dibujado sale del diámetro calculado, y en las puntas se ve lo que lleva cada una: boot, molde o termo con adhesivo.
         </p>
         <table>
           <thead><tr><th>Para…</th><th>En Diagram</th></tr></thead>

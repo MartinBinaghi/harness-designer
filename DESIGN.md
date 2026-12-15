@@ -65,6 +65,9 @@ Paleta restringida: neutros + un solo azul de acento, como corresponde a una sup
 - **Error** (`#c0392b`): solo en el punto indicador de un hallazgo tipo error.
 - **Warning** (`#92400e`): punto indicador de warning, y texto de celda cuando un valor calculado queda fuera de rango (ej. margen de corte bajo el mínimo, boot/covering/molde que no calza). Elegido con contraste ≥4.5:1 sobre blanco, porque también se usa como color de texto, no solo de acento.
 
+### Materiales (solo en el dibujo del arnés)
+- El diagrama de armado muestra piezas reales con su color: termo, boots y moldes en negro (`--tube-*`), y cada cable en el tono de su aislante (`insulationColor`, `logic/sheets.ts`), no el color puro de pantalla. Son datos del arnés, no decoración: no se usan fuera del dibujo, y lo elegido se sigue marcando con el azul.
+
 ### Named Rules
 **The One Accent Rule.** Un solo azul en todo el sistema. Ningún otro color decorativo; el error y el warning son semánticos, no decorativos, y solo aparecen cuando hay algo real que señalar.
 

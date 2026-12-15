@@ -188,6 +188,11 @@ assert.deepEqual(wireColors(null), []);
 assert.equal(insulationColor("RED/white"), insulationColor("red"));
 assert.equal(insulationColor("FF0000"), "#ff0000");
 assert.equal(insulationColor("violeta"), insulationColor(null));
+// Uno transparente se tiene que ver, y una palabra de CSS que no es un color va en gris (acá, con un navegador que acepta todo).
+Object.assign(globalThis, { CSS: { supports: () => true } });
+assert.equal(insulationColor("beige"), "beige");
+assert.match(insulationColor("Transparent"), /^#/);
+assert.equal(insulationColor("inherit"), insulationColor(null));
 assert.equal(swatchBackground("red"), "red");
 assert.equal(swatchBackground("orange/white"), "linear-gradient(135deg, orange 50%, white 50%)");
 assert.equal(colorWord(null), "—");

@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { EdgeLabelRenderer, useInternalNode, useStore, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
 import { blockEnd, blockOut, bootEnd, bootOut, branchOut, hubEnd, LEAD, minus, pathLength, plus, pointAt, sampleCurve, segmentCurve, snapped, type PathEnd, type Size, type XY } from "../../logic/diagramPath";
 import { scaledEnds } from "../../logic/diagramScale";
-import { PIECE_MM, PX_PER_MM, type HarnessNodeData, type SegmentEdgeData, type SegmentEnd } from "./flowData";
+import { PX_PER_MM, type HarnessNodeData, type SegmentEdgeData, type SegmentEnd } from "./flowData";
 import { IssueDot } from "./IssueDot";
 import { SegmentDrawing, tubeWidth } from "./SegmentDrawing";
 
@@ -16,7 +16,7 @@ function freeEnd(end: SegmentEnd, node: InternalNode | undefined, parent: Intern
   if (end.block) return blockEnd(at, sizeOf(node), blockOut(minus(other, at), sizeOf(node)));
   const toward = minus(other, at);
   const trunk = snapped(parent ? minus(at, centerOf(parent)) : toward);
-  if (end.bootTip) return bootEnd(at, bootOut(bootTargets.map((t) => minus(t, at)), trunk), PIECE_MM.boot * PX_PER_MM);
+  if (end.bootTip) return bootEnd(at, bootOut(bootTargets.map((t) => minus(t, at)), trunk), end.bootTip.lengthMm * PX_PER_MM);
   return hubEnd(at, end.isTrunk ? { x: -trunk.x, y: -trunk.y } : branchOut(toward, trunk), end.isTrunk);
 }
 
@@ -25,7 +25,7 @@ function useBootTargets(end: SegmentEnd): XY[] {
   // Como texto: así el tramo se redibuja solo si alguno se movió.
   const centers = useStore((s) => {
     if (!end.bootTip) return "[]";
-    return JSON.stringify(end.bootTip.nodeIds.flatMap((id) => s.nodeLookup.get(id) ?? []).map(centerOf));
+    return JSON.stringify(end.bootTip.nodeIds.flatMap((id) => s.nodeLookup.get(String(id)) ?? []).map(centerOf));
   });
   return useMemo(() => JSON.parse(centers) as XY[], [centers]);
 }
@@ -40,9 +40,10 @@ function usePathEnds(d: SegmentEdgeData, source: string, target: string, a: XY, 
   // La punta que se aleja del principal: su nodo guarda las direcciones de este tramo a escala.
   const far = d.ends[1].isTrunk ? 1 : 0;
   const scaled = (nodes[far]?.data as HarnessNodeData | undefined)?.scaled;
-  if (d.scale !== null && scaled) {
-    const end = (i: number) => ({ center: centers[i], block: d.ends[i].block ? sizeOf(nodes[i]) : null, boot: d.ends[i].bootTip !== null });
-    const [near, away] = scaledEnds(end(1 - far), end(far), scaled, PIECE_MM.boot * d.scale);
+  const { scale } = d;
+  if (scale !== null && scaled) {
+    const end = (i: number) => ({ center: centers[i], block: d.ends[i].block ? sizeOf(nodes[i]) : null, boot: d.ends[i].bootTip && d.ends[i].bootTip.lengthMm * scale });
+    const [near, away] = scaledEnds(end(1 - far), end(far), scaled);
     return { ends: far === 1 ? [near, away] : [away, near], heights };
   }
   const free = (i: number) => freeEnd(d.ends[i], nodes[i], parents[i], bootTargets[i], centers[i], centers[1 - i]);

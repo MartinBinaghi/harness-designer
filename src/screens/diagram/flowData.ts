@@ -75,6 +75,35 @@ export type EndPiece = "boot" | "sleeve" | "mold" | null;
 /** Cuánto ocupa cada pieza sobre el tramo (mm), en el dibujo. */
 export const PIECE_MM: Record<Exclude<EndPiece, null>, number> = { boot: 37, sleeve: 22, mold: 20 };
 
+/** El boot de un breakout: los tramos que salen juntos por su punta. */
+export interface BootTip {
+  segmentIds: number[];
+  /** A qué nodo va cada uno. */
+  nodeIds: number[];
+  /** Diámetro del mazo que pasa por la punta (mm). */
+  diameterMm: number;
+  /** Cuánto ocupa el boot (mm): si alguno de sus tramos es muy corto, menos, así le queda lugar para doblar. */
+  lengthMm: number;
+}
+
+/**
+ * El boot del breakout `nodeId`, o null. El reporte puede ser todavía el de la
+ * revisión anterior: se usan solo los tramos que siguen estando.
+ */
+export function bootTipAt(project: ProjectData, report: CostReport | null, nodeId: number): BootTip | null {
+  const tip = report?.breakout_terminations.find((b) => b.node_id === nodeId)?.boot_tip;
+  if (!tip) return null;
+  const segments = project.segments.filter((s) => tip.segment_ids.includes(s.id) && (s.node_a_id === nodeId || s.node_b_id === nodeId));
+  if (segments.length === 0) return null;
+  const lengths = segments.map((s) => s.length_mm).filter((l) => l > 0);
+  return {
+    segmentIds: segments.map((s) => s.id),
+    nodeIds: segments.map((s) => (s.node_a_id === nodeId ? s.node_b_id : s.node_a_id)),
+    diameterMm: tip.diameter_mm,
+    lengthMm: Math.min(PIECE_MM.boot, ...lengths.map((l) => l * 0.45)),
+  };
+}
+
 /** Una punta del tramo en el dibujo. */
 export interface SegmentEnd {
   /** Conector o masa (un bloque); si no, un breakout o punto. */
@@ -85,8 +114,8 @@ export interface SegmentEnd {
   piece: EndPiece;
   /** Diámetro (mm) de lo más grueso que llega al nodo: la boca de su boot o molde. */
   widestMm: number;
-  /** Los tramos que salen juntos por la punta del boot de un breakout: a qué nodo va cada uno y cuánto mide el mazo (mm). */
-  bootTip: { nodeIds: string[]; mm: number } | null;
+  /** El tramo sale por la punta del boot de un breakout, junto con otros. */
+  bootTip: BootTip | null;
 }
 
 /** Lo que se muestra de un segmento; las acciones las agrega la pantalla (`SegmentEdgeData`). */
@@ -188,20 +217,18 @@ function segmentEnd(project: ProjectData, s: Segment, nodeId: number, tree: Root
   const parent = tree.parent.get(nodeId)?.id;
   const block = isBlock(project, nodeId);
   const termination = (block && project.connector_instances.find((c) => c.node_id === nodeId)?.termination) || node?.termination;
-  const tip = block ? null : report?.breakout_terminations.find((b) => b.node_id === nodeId)?.boot_tip;
-  const inTip = !!tip?.segment_ids.includes(s.id);
+  const tip = block ? null : bootTipAt(project, report, nodeId);
+  const bootTip = tip?.segmentIds.includes(s.id) ? tip : null;
   const piece: EndPiece =
     termination === "adhesive_heatshrink"
       ? "sleeve"
       : termination === "t_mold"
         ? "mold"
         : // En un breakout, el boot va sobre los tramos que salen por su punta chica.
-          (termination === "boot_straight" || termination === "boot_90") && (block || inTip)
+          (termination === "boot_straight" || termination === "boot_90") && (block || bootTip)
           ? "boot"
           : null;
   const atNode = project.segments.filter((x) => x.node_a_id === nodeId || x.node_b_id === nodeId);
-  const farNode = (x: Segment) => String(x.node_a_id === nodeId ? x.node_b_id : x.node_a_id);
-  const bootTip = tip && inTip ? { nodeIds: atNode.filter((x) => tip.segment_ids.includes(x.id)).map(farNode), mm: tip.diameter_mm } : null;
   return { block, parentId: parent === undefined ? null : String(parent), isTrunk: parent === other, piece, widestMm: Math.max(...atNode.map((x) => diameterOf(x.id))), bootTip };
 }
 

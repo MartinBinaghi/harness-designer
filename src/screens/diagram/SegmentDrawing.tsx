@@ -80,13 +80,12 @@ const Strands = memo(function Strands({ d, path, width, colors }: { d: string; p
 /** La pieza de una punta, siguiendo la curva desde el nodo. */
 function EndPieceShape({ path, fromEnd, end, width, pxPerMm, blockHeight }: { path: PathPoint[]; fromEnd: boolean; end: SegmentEnd; width: number; pxPerMm: number; blockHeight: number }) {
   const length = pathLength(path);
-  const full = PIECE_MM[end.piece!] * pxPerMm;
-  const size = end.bootTip ? full : Math.min(full, length * 0.4);
+  const size = end.bootTip ? end.bootTip.lengthMm * pxPerMm : Math.min(PIECE_MM[end.piece!] * pxPerMm, length * 0.4);
   const [from, to] = fromEnd ? [length, length - size] : [0, size];
   if (end.piece === "boot") {
     // La boca: en un conector, casi del alto del bloque; en un breakout, lo más grueso que llega.
     // Los tramos que salen juntos por la punta dibujan el mismo boot, uno encima del otro.
-    const tip = Math.max((end.bootTip?.mm ?? 0) * pxPerMm, width) + 4;
+    const tip = Math.max((end.bootTip?.diameterMm ?? 0) * pxPerMm, width) + 4;
     const mouth = end.block ? Math.max(tip, Math.min(blockHeight * 0.8, Math.max(width * 1.9, width + 12))) : Math.max(end.widestMm * pxPerMm + 8, tip + 4);
     return (
       <>

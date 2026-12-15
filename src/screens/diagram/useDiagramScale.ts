@@ -4,7 +4,7 @@ import type { Size, XY } from "../../logic/diagramPath";
 import { draggedBase, scaledLayout, scaleFor, type RootedTree, type ScaledNode, type ScaleShape } from "../../logic/diagramScale";
 import type { CostReport } from "../../model/calc";
 import type { ProjectData } from "../../model/project";
-import { PIECE_MM } from "./flowData";
+import { bootTipAt } from "./flowData";
 
 export interface DiagramScale {
   /** Píxeles por mm. */
@@ -29,16 +29,16 @@ export function useDiagramScale({ enabled, project, tree, report, sizeOf, freeCe
   const shape = useMemo<ScaleShape | null>(() => {
     if (!enabled || !project || !tree) return null;
     const blocks = new Set(project.nodes.filter((n) => isBlock(project, n.id)).map((n) => n.id));
-    const far = (segmentId: number, nodeId: number) => {
-      const s = project.segments.find((x) => x.id === segmentId)!;
-      return s.node_a_id === nodeId ? s.node_b_id : s.node_a_id;
-    };
-    const boots = new Map((report?.breakout_terminations ?? []).map((b) => [b.node_id, b.boot_tip?.segment_ids.map((id) => far(id, b.node_id)) ?? []]));
+    const boots = new Map(
+      project.nodes.flatMap(({ id }) => {
+        const tip = blocks.has(id) ? null : bootTipAt(project, report, id);
+        return tip ? [[id, { targets: tip.nodeIds, lengthMm: tip.lengthMm }]] : [];
+      }),
+    );
     return {
       tree,
       block: (id) => (blocks.has(id) ? sizeOf(id) : null),
-      bootTargets: (id) => (blocks.has(id) ? [] : (boots.get(id) ?? [])),
-      bootLength: (pxPerMm) => PIECE_MM.boot * pxPerMm,
+      boot: (id) => boots.get(id) ?? null,
     };
   }, [enabled, project, tree, report]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -47,18 +47,24 @@ export function useDiagramScale({ enabled, project, tree, report, sizeOf, freeCe
   const lengths = project && enabled ? JSON.stringify(project.segments.map((s) => [s.id, s.node_a_id, s.node_b_id, s.length_mm])) : "";
   const pxPerMm = useMemo(() => (shape ? scaleFor(shape, freeCenters()) : 1), [lengths, shape === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const last = useRef<{ base: Map<number, XY>; scaled: Map<number, ScaledNode> }>({ base: new Map(), scaled: new Map() });
+  // Como estaba al acomodarlo, y el dibujo libre de ahora: cada movimiento de un
+  // arrastre sale del comienzo, no del movimiento anterior.
+  const start = useRef<{ base: Map<number, XY>; scaled: Map<number, ScaledNode> }>({ base: new Map(), scaled: new Map() });
+  const now = useRef(start.current.base);
   return useMemo(() => {
     if (!shape) return null;
-    const layout = (base: Map<number, XY>) => {
-      last.current = { base, scaled: scaledLayout(shape, base, pxPerMm) };
-      return last.current.scaled;
-    };
     return {
       pxPerMm,
-      layout,
-      drag: (id, desired) => layout(draggedBase(shape, last.current.base, last.current.scaled, id, desired, pxPerMm)),
-      base: () => last.current.base,
+      layout: (base) => {
+        now.current = base;
+        start.current = { base, scaled: scaledLayout(shape, base, pxPerMm) };
+        return start.current.scaled;
+      },
+      drag: (id, desired) => {
+        now.current = draggedBase(shape, start.current.base, start.current.scaled, id, desired, pxPerMm);
+        return scaledLayout(shape, now.current, pxPerMm);
+      },
+      base: () => now.current,
     };
   }, [shape, pxPerMm]);
 }
