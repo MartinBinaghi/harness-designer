@@ -302,6 +302,13 @@ console.log("project edit: ok");
   assert.equal(joined.project.wire_instances.length, 1);
   const kept = joined.project.wire_instances[0];
   assert.deepEqual([kept.id, kept.specific_name, kept.color, kept.label, otherEnd(kept, 91).cavity_assignment_id], [pump.wireId, "Fuel pump +", "red", "FP", 42]);
+  assert.equal(joined.note, undefined); // mismo tipo de cable: nada que avisar
+  // Con otro tipo de cable en esta vía: queda el del destino, y se avisa.
+  const typedOther = patchItem(typed, "wire_instances", mine.wireId, { library_part_id: 999 });
+  const joinedOther = connectFromPin(typedOther, lib, null, 42, mine.wireId, parseEnd(typedOther, lib, "X9:A6")!);
+  assert.ok(typeof joinedOther !== "string");
+  assert.equal(joinedOther.project.wire_instances[0].library_part_id, kept.library_part_id);
+  assert.match(joinedOther.note ?? "", /keeps its wire type/);
   // Si el cable del destino ya va a algún lado, se crea otro (puede ser a propósito).
   const second = connectFromPin(fromEmpty.project, lib, null, 42, null, parseEnd(fromEmpty.project, lib, "X9:A6")!);
   assert.ok(typeof second !== "string");

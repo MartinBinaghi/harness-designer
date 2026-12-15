@@ -67,4 +67,15 @@ assert.deepEqual([replaced.created, replaced.changed, replaced.skipped], [2, 1, 
 const gg = replaced.project.wire_instances.find((w) => w.id === 1)!;
 assert.deepEqual([gg.specific_name, gg.color, gg.library_part_id, gg.end_b.cavity_assignment_id], ["New name", "blue", 10, 61]);
 
+// X6:E tiene un cable que espera (cargado desde X6, sin destino): la fila de EE
+// lo usa en vez de crear otro, y lo que trae la fila (función, categoría, tipo)
+// gana sobre lo que ese cable tenía.
+const waitingAtE = { ...project.wire_instances[0], id: 2, short_id: "W002", specific_name: "Fuel pump +", color: "blue", library_part_id: 10, end_a: { ...blank, kind: "cavity", cavity_assignment_id: 61 }, end_b: { ...blank, kind: "cavity" } };
+const withWaiting = { ...project, wire_instances: [...project.wire_instances, waitingAtE] } as unknown as ProjectData;
+const merged = applyPinoutPaste(withWaiting, library, null, previewPinoutPaste(withWaiting, library, x3, rows, roles).slice(1, 2), false);
+assert.deepEqual([merged.created, merged.changed, merged.errors.length], [0, 1, 0]);
+const atE = merged.project.wire_instances.filter((w) => w.end_a.cavity_assignment_id === 61 || w.end_b.cavity_assignment_id === 61);
+assert.equal(atE.length, 1);
+assert.deepEqual([atE[0].id, atE[0].specific_name, atE[0].signal_type_id, atE[0].library_part_id, atE[0].end_b.cavity_assignment_id], [2, "12V+ Coils", 5, 11, 31]);
+
 console.log("pinout paste: ok");

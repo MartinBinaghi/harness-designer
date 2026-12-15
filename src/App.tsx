@@ -165,7 +165,8 @@ export default function App() {
   // Si la ventana se recargó, el proyecto sigue en el núcleo: se recupera,
   // con su archivo, sin perder lo que no se había guardado. Si no, y la sesión
   // anterior terminó de golpe con cambios sin guardar, se ofrece su copia de
-  // recuperación (recovery.rs).
+  // recuperación (recovery.rs). Si no hay nada de eso, se abre solo el último
+  // arnés que se usó (también después de actualizar el programa).
   useEffect(() => {
     type Current = { project: ProjectData; path: string | null };
     void (async () => {
@@ -176,7 +177,7 @@ export default function App() {
         return;
       }
       const pending = await invoke<{ name: string; path: string | null; saved_at_ms: number } | null>("pending_recovery");
-      if (!pending) return;
+      if (!pending) return openLastProject();
       const where = pending.path ? fileName(pending.path) : "never saved";
       const when = new Date(pending.saved_at_ms).toLocaleString();
       const recover = await ask(`Harness Designer closed without saving the changes to "${pending.name}" (${where}). A copy from ${when} was kept. Recover it?`, {
@@ -185,7 +186,10 @@ export default function App() {
         okLabel: "Recover",
         cancelLabel: "Discard",
       });
-      if (!recover) return void invoke("discard_recovery");
+      if (!recover) {
+        await invoke("discard_recovery");
+        return openLastProject();
+      }
       try {
         const recovered = await invoke<Current>("recover_project");
         loadProject(recovered.project);
@@ -195,6 +199,24 @@ export default function App() {
       }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // El último arnés abierto o guardado (open_last_project, que no pisa uno que
+  // se haya abierto o creado mientras tanto). Si su archivo ya no está (se
+  // movió, un pendrive), se avisa y se arranca sin proyecto.
+  async function openLastProject() {
+    try {
+      if (!(await invoke<boolean>("open_last_project"))) return;
+      const current = await invoke<{ project: ProjectData; path: string | null } | null>("current_project");
+      if (!current) return;
+      loadProject(current.project);
+      setProjectPath(current.path ?? "");
+    } catch (err) {
+      // Se suma a lo que ya diga la barra (ej. las partes nuevas de la biblioteca),
+      // sin repetirse (en desarrollo el arranque corre dos veces).
+      const text = String(err);
+      setAppNotice((prev) => (!prev ? text : prev.includes(text) ? prev : `${prev} ${text}`));
+    }
+  }
 
   // Al abrir el programa: la última biblioteca usada (la primera vez, la que
   // trae el instalador). No hace falta cargarla a mano.

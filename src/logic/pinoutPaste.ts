@@ -134,18 +134,26 @@ export function applyPinoutPaste(project: ProjectData, library: Library, gauges:
       [p, wireId] = [made.project, made.wireId];
       created++;
     } else changed++;
-    const wire = () => p.wire_instances.find((w) => w.id === wireId)!;
-    if (r.fn !== null) p = patchItem(p, "wire_instances", wireId, { specific_name: r.fn });
-    if (r.signalTypeId !== null) p = patchItem(p, "wire_instances", wireId, wireCategoryPatch(library, wire(), r.signalTypeId));
-    if (r.color !== null) p = patchItem(p, "wire_instances", wireId, { color: r.color });
-    if (r.wireTypeId !== null) p = setWireType(p, wireId, r.wireTypeId);
+    // Lo que trae la fila, sobre el cable que quede (si se junta con el que
+    // esperaba en el destino, lo escrito en la fila gana sobre lo que ese tenía).
+    const fill = (id: number) => {
+      const wire = () => p.wire_instances.find((w) => w.id === id)!;
+      if (r.fn !== null) p = patchItem(p, "wire_instances", id, { specific_name: r.fn });
+      if (r.signalTypeId !== null) p = patchItem(p, "wire_instances", id, wireCategoryPatch(library, wire(), r.signalTypeId));
+      if (r.color !== null) p = patchItem(p, "wire_instances", id, { color: r.color });
+      if (r.wireTypeId !== null) p = setWireType(p, id, r.wireTypeId);
+    };
+    fill(wireId);
     if (r.end) {
       const moved = connectFromPin(p, library, gauges, r.cavityId, wireId, r.end);
       if (typeof moved === "string") errors.push(moved);
       else {
-        // Tomó el cable que esperaba en el destino: no quedó un cable nuevo, cambió ese.
-        if (moved.wireId !== wireId && !existing) [created, changed] = [created - 1, changed + 1];
         p = moved.project;
+        if (moved.wireId !== wireId) {
+          fill(moved.wireId);
+          // Tomó el cable que esperaba en el destino: no quedó un cable nuevo, cambió ese.
+          if (!existing) [created, changed] = [created - 1, changed + 1];
+        }
       }
     }
   }

@@ -58,12 +58,35 @@ fn use_library_file(
 /// Solo afecta qué se abre la próxima vez: si no se puede escribir la
 /// configuración, se sigue trabajando igual.
 fn remember_library(app: &AppHandle, path: &str) {
-    let _ = settings::save(
-        app,
-        &settings::Settings {
-            library_path: Some(path.to_string()),
-        },
-    );
+    let _ = settings::update(app, |s| s.library_path = Some(path.to_string()));
+}
+
+/// El arnés queda primero entre los recientes (y se abre solo la próxima vez).
+/// Como la biblioteca, si no se puede escribir la configuración se sigue igual.
+fn remember_project(app: &AppHandle, path: &str) {
+    let _ = settings::update(app, |s| s.remember_project(path));
+}
+
+/// Un arnés reciente y si su archivo sigue estando.
+#[derive(Serialize)]
+struct RecentProject {
+    path: String,
+    exists: bool,
+}
+
+/// Los últimos arneses abiertos o guardados, el más reciente primero. Fuera
+/// del hilo de la ventana: ver si un archivo de una carpeta de red está puede
+/// tardar.
+#[tauri::command]
+async fn recent_projects(app: AppHandle) -> Vec<RecentProject> {
+    settings::load(&app)
+        .recent_projects
+        .into_iter()
+        .map(|path| RecentProject {
+            exists: std::path::Path::new(&path).is_file(),
+            path,
+        })
+        .collect()
 }
 
 /// Al abrir el programa: la última biblioteca usada o, la primera vez, la que
@@ -228,12 +251,43 @@ fn library_step(state: &AppState, undo: bool) -> LibraryChange {
 }
 
 #[tauri::command]
-fn open_project(path: String, state: State<AppState>) -> Result<ProjectData, String> {
+fn open_project(
+    path: String,
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<ProjectData, String> {
     let conn = db::open_project(&path)?;
     let project = model::project::load(&conn).map_err(|e| e.to_string())?;
     *state.project.lock().unwrap() = Some(History::new(project.clone()));
+    remember_project(&app, &path);
     *state.project_path.lock().unwrap() = Some(path);
     Ok(project)
+}
+
+/// Al abrir el programa: el último arnés abierto o guardado, solo si todavía
+/// no hay ninguno abierto (si se abrió o creó otro mientras tanto, no se pisa).
+/// `true` si lo abrió; error con el aviso si su archivo no está o no se pudo
+/// abrir.
+#[tauri::command]
+async fn open_last_project(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let Some(path) = settings::load(&app).recent_projects.into_iter().next() else {
+        return Ok(false);
+    };
+    if !std::path::Path::new(&path).is_file() {
+        return Err(format!(
+            "The last harness isn't there anymore ({path}): open it from its new place."
+        ));
+    }
+    let mut guard = state.project.lock().unwrap();
+    if guard.is_some() {
+        return Ok(false);
+    }
+    let opened = db::open_project(&path)
+        .and_then(|conn| model::project::load(&conn).map_err(|e| e.to_string()))
+        .map_err(|e| format!("Couldn't open the last harness ({path}): {e}"))?;
+    *guard = Some(History::new(opened));
+    *state.project_path.lock().unwrap() = Some(path);
+    Ok(true)
 }
 
 /// El proyecto que tiene el núcleo y su archivo: si la ventana se recarga, la
@@ -302,6 +356,7 @@ fn save_to(
     }
     history.mark_saved();
     *state.project_path.lock().unwrap() = Some(path.to_string());
+    remember_project(app, path);
     recovery::discard(app);
     Ok(())
 }
@@ -705,6 +760,8 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             startup_library,
+            recent_projects,
+            open_last_project,
             current_project,
             pending_recovery,
             recover_project,

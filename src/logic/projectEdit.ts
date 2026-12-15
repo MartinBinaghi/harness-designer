@@ -633,6 +633,8 @@ const MERGED_FIELDS = ["specific_name", "signal_type_id", "color", "label", "man
  * tenía destino, le completa lo que le falte y se borra (Martin, 2026-12-14).
  * Si el destino ya tiene un cable con destino, se crea otro: puede ser a
  * propósito. Tampoco se junta un cable de un cable comprado o de un trenzado.
+ * El tipo de cable es el del destino; si el de esta vía era otro, `note` lo
+ * dice (no se sabe cuál de los dos se eligió a mano).
  */
 export function connectFromPin(
   project: ProjectData,
@@ -641,7 +643,7 @@ export function connectFromPin(
   cavityId: number,
   wireId: number | null,
   end: WireEnd,
-): { project: ProjectData; wireId: number } | string {
+): { project: ProjectData; wireId: number; note?: string } | string {
   if (isCavityEnd(end, cavityId)) return "A wire can't go back to its own pin.";
   const here = wireId === null ? undefined : project.wire_instances.find((w) => w.id === wireId);
   if (wireId !== null && !here) return "That wire no longer exists.";
@@ -653,11 +655,15 @@ export function connectFromPin(
   if (there && (!here || mergeable(here))) {
     let p = setOtherEnd(project, there.id, target!, cavityEnd(cavityId));
     if (typeof p === "string") return p;
-    if (here) {
-      const fill = Object.fromEntries(MERGED_FIELDS.filter((k) => there[k] == null && here[k] != null).map((k) => [k, here[k]]));
-      p = deleteWire(patchItem(p, "wire_instances", there.id, fill), here.id);
-    }
-    return { project: p, wireId: there.id };
+    if (!here) return { project: p, wireId: there.id };
+    const fill = Object.fromEntries(MERGED_FIELDS.filter((k) => there[k] == null && here[k] != null).map((k) => [k, here[k]]));
+    p = deleteWire(patchItem(p, "wire_instances", there.id, fill), here.id);
+    const gauge = (partId: number) => library.wire_defs.find((d) => d.part_id === partId)?.gauge ?? `#${partId}`;
+    const note =
+      here.library_part_id === there.library_part_id
+        ? undefined
+        : `Joined with the wire that was waiting at ${endLabel(project, end)}: it keeps its wire type (${gauge(there.library_part_id)}); this pin's wire was ${gauge(here.library_part_id)}.`;
+    return { project: p, wireId: there.id, note };
   }
   if (here) {
     const p = setOtherEnd(project, here.id, cavityId, end);

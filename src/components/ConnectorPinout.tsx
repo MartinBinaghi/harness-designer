@@ -150,6 +150,7 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                           const done = connectFromPin(project, library, gauges, cav.id, w?.id ?? null, end);
                           if (typeof done === "string") return apply(done);
                           apply(done.project);
+                          if (done.note) apply(done.note);
                           if (done.wireId !== w?.id) onSelect({ kind: "wire", id: done.wireId });
                         }}
                       />

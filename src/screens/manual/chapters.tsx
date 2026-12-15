@@ -271,7 +271,9 @@ export const chapters: Chapter[] = [
         </table>
         <p>
           Si el pin de destino ya tiene un cable que todavía no va a ningún lado (se cargó su función desde el otro conector), se usa ese cable, con su
-          función, categoría y color: no queda un cable de cada lado. Si ese cable ya va a otro lado, se agrega un segundo cable al pin.
+          función, categoría y color: no queda un cable de cada lado. Si ese cable ya va a otro lado, se agrega un segundo cable al pin. Queda el tipo de
+          cable del destino: si el de este pin era otro, lo avisa arriba. Lo mismo pasa al pegar un pinout (ahí gana lo que trae la tabla) y en el
+          Inspector, en <U>From</U> y <U>To</U>.
         </p>
         <h3>Para cargar más rápido</h3>
         <ul>
@@ -482,6 +484,11 @@ export const chapters: Chapter[] = [
           <li>
             <strong>El arnés</strong> es un archivo <code>.db</code>, donde se lo haya guardado. Cada vez que se guarda, lo anterior queda al lado con{" "}
             <code>.bak</code> al final.
+          </li>
+          <li>
+            <strong>Al abrir el programa se abre solo el último arnés</strong> que se usó, también después de actualizar. Los anteriores están en{" "}
+            <U>Recent…</U>, al lado del botón de la carpeta en <U>Topology</U>, y en la pantalla sin proyecto. Si el archivo se movió, avisa abajo: se abre
+            desde su lugar nuevo con la carpeta.
           </li>
           <li>
             <strong>La biblioteca</strong> está en <code>Documentos\Harness Designer\library.db</code>, salvo que se haya abierto otra. Conviene hacerle una copia de

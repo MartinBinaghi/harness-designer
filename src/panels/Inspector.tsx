@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CostReport, ElectricalReport, RouteLeg, WireCutLength, WireElectrical } from "../model/calc";
 import { swatchBackground } from "../logic/sheets";
-import { changeConnectorPart, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
-import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireInstance } from "../model/project";
+import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
+import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireEnd, WireInstance } from "../model/project";
 import { partLabel, type Library } from "../model/library";
 import { EndEditor } from "../components/EndEditor";
 import { ConnectorViews } from "../components/ConnectorViews";
@@ -669,6 +669,16 @@ export default function Inspector({ project, setProject, library, selection, onS
     const w = project.wire_instances.find((x) => x.id === selection.id);
     if (w) {
       const set = (patch: Partial<typeof w>) => setProject(patchItem(project, "wire_instances", w.id, patch));
+      // Cambiar una punta con la otra en una vía: la misma regla que "Goes to"
+      // en el pinout (si el destino tiene un cable que espera, se usa ese).
+      const setEnd = (side: "end_a" | "end_b", end: WireEnd) => {
+        const fixed = side === "end_a" ? w.end_b : w.end_a;
+        if (fixed.kind !== "cavity" || fixed.cavity_assignment_id === null) return set({ [side]: end });
+        const done = connectFromPin(project, library, null, fixed.cavity_assignment_id, w.id, end);
+        if (typeof done === "string") return;
+        setProject(done.project);
+        if (done.wireId !== w.id) onSelect({ kind: "wire", id: done.wireId });
+      };
       title = w.short_id || "Wire";
       fields = (
         <>
@@ -710,8 +720,8 @@ export default function Inspector({ project, setProject, library, selection, onS
               <span className="hint">This wire type has no conductors: set them in Library → Wires.</span>
             )}
           </Field>
-          <Field label="From"><EndEditor end={w.end_a} project={project} onChange={(end_a) => set({ end_a })} /></Field>
-          <Field label="To"><EndEditor end={w.end_b} project={project} onChange={(end_b) => set({ end_b })} /></Field>
+          <Field label="From"><EndEditor end={w.end_a} project={project} onChange={(end) => setEnd("end_a", end)} /></Field>
+          <Field label="To"><EndEditor end={w.end_b} project={project} onChange={(end) => setEnd("end_b", end)} /></Field>
           <Field label="Length"><WireLength wire={w} report={report} projectRevision={projectRevision} /></Field>
           <Field label="Cut length by hand">
             <NumberInput value={w.manual_length_mm} nullable unit="mm" placeholder="auto" info="Empty: the cut length from the route. A length set here is the cut length as it is: no margin, and it works even without a route." onCommit={(v) => set({ manual_length_mm: v })} />

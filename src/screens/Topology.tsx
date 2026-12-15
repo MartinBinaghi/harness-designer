@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Node, ProjectData, Segment, Selection } from "../model/project";
 import type { RouteLeg } from "../model/calc";
@@ -7,6 +7,7 @@ import { partLabel, type Library } from "../model/library";
 import { buildTreeText } from "../logic/tree";
 import { FolderIcon, SaveIcon, TrashIcon } from "../components/icons";
 import { fileName, isChosenPath, pickFileToOpen, pickFileToSave } from "../platform/fileDialogs";
+import { folderOf, recentProjects, type RecentProject } from "../platform/recentProjects";
 import { deleteNode, deleteSegment, newNode, newSegment, nextId } from "../logic/projectEdit";
 
 interface Props {
@@ -34,6 +35,12 @@ export default function Topology({ project, setProject, loadProject, cancelProje
   const [selectedWireId, setSelectedWireId] = useState<number | null>(null);
   const [route, setRoute] = useState<RouteLeg[] | null>(null);
   const [net, setNet] = useState<number[] | null>(null);
+  // Los últimos arneses (settings.json): cambian al abrir o guardar uno.
+  const [recent, setRecent] = useState<RecentProject[]>([]);
+  useEffect(() => {
+    recentProjects().then(setRecent, () => setRecent([]));
+  }, [filePath]);
+  const otherRecent = recent.filter((r) => r.exists && r.path !== filePath);
 
   const treeText = useMemo(() => {
     if (!project || project.nodes.length === 0) return "";
@@ -72,9 +79,10 @@ export default function Topology({ project, setProject, loadProject, cancelProje
     setStatus("New project: name and code in the Inspector (click the project in the tree).");
   }
 
-  async function openProject() {
+  // Abrir: del explorador de archivos, o uno de los recientes.
+  async function openProject(recentPath?: string) {
     if (!(await confirmDiscard())) return;
-    const path = await pickFileToOpen("project");
+    const path = recentPath ?? (await pickFileToOpen("project"));
     if (!path) return;
     cancelProjectEdits();
     try {
@@ -189,6 +197,20 @@ export default function Topology({ project, setProject, loadProject, cancelProje
         <button className="icon-button" onClick={() => void openProject()} title="Open…" aria-label="Open project file">
           <FolderIcon />
         </button>
+        {otherRecent.length > 0 && (
+          <select
+            className="recent-select"
+            value=""
+            onChange={(e) => e.currentTarget.value && void openProject(e.currentTarget.value)}
+            aria-label="Open a recent harness"
+            title="Open a harness you used lately"
+          >
+            <option value="">Recent…</option>
+            {otherRecent.map((r) => (
+              <option key={r.path} value={r.path} title={r.path}>{fileName(r.path)}</option>
+            ))}
+          </select>
+        )}
         <button className="icon-button" onClick={() => void saveProject(false)} disabled={!project} title="Save" aria-label="Save project file">
           <SaveIcon />
         </button>
@@ -198,7 +220,22 @@ export default function Topology({ project, setProject, loadProject, cancelProje
       </section>
 
       {!project ? (
-        <p>No project loaded. Open a file, start a new one or load the sample to get started. First time? The Manual tab explains it step by step.</p>
+        <>
+          <p>No project loaded. Open a file, start a new one or load the sample to get started. First time? The Manual tab explains it step by step.</p>
+          {otherRecent.length > 0 && (
+            <section className="recent-projects">
+              <h3>Recent harnesses</h3>
+              <ul>
+                {otherRecent.map((r) => (
+                  <li key={r.path}>
+                    <button className="link-button" onClick={() => void openProject(r.path)}>{fileName(r.path)}</button>
+                    <span className="hint">{folderOf(r.path)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       ) : (
         <>
           <section>
