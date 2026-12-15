@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Library, SignalType } from "../../model/library";
 import { TrashIcon } from "../../components/icons";
 import { nextId } from "../../logic/projectEdit";
-import { FilterBar, matchesSearch } from "./shared";
+import { searchParts } from "../../logic/partSearch";
+import { FilterBar } from "./shared";
 
 export function SignalTypesTab({ library, setLibrary }: { library: Library; setLibrary: (l: Library) => void }) {
   const [search, setSearch] = useState("");
@@ -22,7 +23,7 @@ export function SignalTypesTab({ library, setLibrary }: { library: Library; setL
     setLibrary({ ...library, signal_types: library.signal_types.filter((s) => s.id !== id) });
   }
 
-  const visible = library.signal_types.filter((st) => matchesSearch(search, [st.name, st.default_color]));
+  const visible = searchParts(library.signal_types, search, (st) => ({ main: [st.name, st.default_color], fallback: [] }));
 
   return (
     <section>

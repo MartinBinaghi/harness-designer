@@ -25,8 +25,10 @@ export interface WireCutLength {
 export interface BomRow {
   library_part_id: number;
   category: string;
-  /** Cómo se reconoce la parte (número de parte o nombre). */
+  /** Cómo se reconoce la parte. */
   part_name: string;
+  /** Su número de parte, para comprarla, si no es lo que ya dice `part_name`. */
+  part_number: string | null;
   quantity_needed: number;
   /** Repuesto por categoría (% del proyecto). */
   spare: number;

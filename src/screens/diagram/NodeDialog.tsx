@@ -6,7 +6,7 @@ import { ConnectorPartSelect } from "../../components/ConnectorPartSelect";
 import { ConnectorPinout } from "../../components/ConnectorPinout";
 import { ConnectorViews } from "../../components/ConnectorViews";
 import type { ProjectData, Selection } from "../../model/project";
-import { partLabel, type ConnectorChoice, type Library } from "../../model/library";
+import { partNameAndNumber, type ConnectorChoice, type Library } from "../../model/library";
 import type { CostReport, GaugeFacts, PinDestinations } from "../../model/calc";
 
 /**
@@ -55,8 +55,9 @@ export function NodeDialog({ project, setProject, library, report, destinations,
     body = (
       <>
         <p className="dg-dialog-sub">
-          {partLabel(library, connector.library_part_id)}
-          {def ? ` · ${[def.series, `${def.cavities.length}-way`, def.gender].filter(Boolean).join(" ")}` : ""}
+          {partNameAndNumber(library, connector.library_part_id)}
+          {/* Con nombre, ya lo dice. */}
+          {def && !library.parts.find((p) => p.id === connector.library_part_id)?.name ? ` · ${[def.series, `${def.cavities.length}-way`, def.gender].filter(Boolean).join(" ")}` : ""}
         </p>
         <p className="hint">For each pin, write what it is and where it goes: its wire is created by itself.</p>
         {notice && <p className="diagram-notice" role="status">{notice}</p>}

@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { partLabel, partName, type ConnectorDef, type Library, type Part } from "../../model/library";
+import { partName, partNumberBeside, partLabel, type ConnectorDef, type Library, type Part } from "../../model/library";
 import type { ProjectData } from "../../model/project";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
 import { addPart, removePart, setCounterpart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { CavityEditor, contactSizeSummary } from "./CavityEditor";
 import { ConnectorImages } from "./ConnectorImages";
-import { matchesSearch, NewPart, numberOrNull, PartNameField, partSearchFields, scrollIntoList, type TabProps } from "./shared";
+import { libraryPartText, searchParts } from "../../logic/partSearch";
+import { PartSelect } from "../../components/PartSelect";
+import { NewPart, numberOrNull, PartNameField, scrollIntoList, type TabProps } from "./shared";
 
 /** Parte trasera del conector: redonda (Ø) o rectangular (ancho × alto, el programa usa la diagonal). */
 function BackSizeFields({ cd, onChange }: { cd: ConnectorDef; onChange: (patch: Partial<ConnectorDef>) => void }) {
@@ -64,7 +66,7 @@ function blankConnectorDef(partId: number): ConnectorDef {
 /** Datos que faltan y que algún cálculo o chequeo necesita (punto naranja en la lista). */
 function missingData(cd: ConnectorDef, part: Part): string[] {
   const out: string[] = [];
-  if (!part.part_number.trim()) out.push("no part number or name");
+  if (!part.name?.trim() && !part.part_number.trim()) out.push("no name or part number");
   if (part.price_usd == null) out.push("no price");
   if (cd.cavities.length === 0) out.push("no cavities");
   if (!cd.without_contacts && cd.contact_part_id == null) out.push("no contact");
@@ -94,18 +96,18 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
   });
   const seriesCounts = new Map<string, number>();
   for (const { cd } of rows) if (cd.series) seriesCounts.set(cd.series, (seriesCounts.get(cd.series) ?? 0) + 1);
-  const visible = rows.filter(({ cd, part, missing }) => {
-    if (seriesFilter && cd.series !== seriesFilter) return false;
-    if (onlyMissing && missing.length === 0) return false;
-    return matchesSearch(search, [...partSearchFields(part), cd.series, cd.shell_size]);
-  });
+  const visible = searchParts(
+    rows.filter(({ cd, missing }) => (!seriesFilter || cd.series === seriesFilter) && (!onlyMissing || missing.length > 0)),
+    search,
+    ({ cd, part }) => libraryPartText(part, cd.series, cd.shell_size),
+  );
   const selected = rows.find((r) => r.cd.part_id === selectedId) ?? visible[0] ?? null;
 
   function deleteConnector(partId: number) {
     // Una carcasa que usa un dispositivo no se borra: el dispositivo quedaría sin conector.
     const usedBy = library.device_defs.filter((d) => d.connectors.some((c) => c.connector_def_id === partId));
     if (usedBy.length > 0) {
-      alert(`This housing is used by ${usedBy.map((d) => partById(d.part_id)?.part_number || "a device").join(", ")} (Devices tab). Change or delete that device connector first.`);
+      alert(`This housing is used by ${usedBy.map((d) => partLabel(library, d.part_id)).join(", ")} (Devices tab). Change or delete that device connector first.`);
       return;
     }
     const index = visible.findIndex((r) => r.cd.part_id === partId);
@@ -127,7 +129,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
             what="connector"
             library={library}
             setLibrary={setLibrary}
-            make={(name) => addPart(library, "connector", name, "connector_defs", blankConnectorDef)}
+            make={(naming) => addPart(library, "connector", naming, "connector_defs", blankConnectorDef)}
             onAdded={(part) => {
               setSelectedId(part.id);
               setSeriesFilter(null);
@@ -135,7 +137,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
               setSearch("");
             }}
           />
-          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search part number, name, series…" aria-label="Search connectors" />
+          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search name, series…" aria-label="Search connectors" />
           <div className="filter-chips">
             {chip(`All ${rows.length}`, !seriesFilter && !onlyMissing, () => {
               setSeriesFilter(null);
@@ -156,6 +158,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
               <span className="lib-list-pn">{partName(part)}</span>
               <span className="lib-gender">{cd.gender === "male" ? "M" : "F"}</span>
               <span className="lib-list-meta">
+                {partNumberBeside(part) && `${partNumberBeside(part)} · `}
                 {cd.series ?? "—"} · {cd.cavities.length}-way
                 {cd.cavities.length > 0 && ` · size ${contactSizeSummary(cd.cavities).replace(/^contact sizes? /, "")}`}
               </span>
@@ -250,12 +253,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
             </label>
             <label>
               <span className="field-label">Mates with</span>
-              <select value={cd.counterpart_id ?? ""} onChange={(e) => onCounterpart(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
-                <option value="">—</option>
-                {others.map((d) => (
-                  <option key={d.part_id} value={d.part_id}>{partLabel(library, d.part_id)}</option>
-                ))}
-              </select>
+              <PartSelect library={library} defs={others} value={cd.counterpart_id} empty="—" onChange={onCounterpart} />
             </label>
             <label>
               <span className="field-label" title="None: the wire goes straight to the part (screw terminals, a ring terminal crimped on the wire), with no contact or seal plug">Contacts</span>
@@ -267,24 +265,18 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
             {!cd.without_contacts && (<>
             <label>
               <span className="field-label" title="Crimped on every wired cavity">Contact</span>
-              <select value={cd.contact_part_id ?? ""} onChange={(e) => onCd({ contact_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}>
-                <option value="">—</option>
-                {library.contact_defs.map((c) => (
-                  <option key={c.part_id} value={c.part_id}>
-                    {partLabel(library, c.part_id)} · size {c.contact_size}
-                    {c.gauge_min || c.gauge_max ? ` · ${c.gauge_min ?? "?"}–${c.gauge_max ?? "?"}` : ""}
-                  </option>
-                ))}
-              </select>
+              <PartSelect
+                library={library}
+                defs={library.contact_defs}
+                value={cd.contact_part_id}
+                empty="—"
+                detail={(c) => `size ${c.contact_size}${c.gauge_min || c.gauge_max ? ` · ${c.gauge_min ?? "?"}–${c.gauge_max ?? "?"}` : ""}`}
+                onChange={(id) => onCd({ contact_part_id: id })}
+              />
             </label>
             <label>
               <span className="field-label" title="Goes in every unused cavity">Seal plug</span>
-              <select value={cd.seal_plug_part_id ?? ""} onChange={(e) => onCd({ seal_plug_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}>
-                <option value="">—</option>
-                {library.seal_plug_defs.map((p) => (
-                  <option key={p.part_id} value={p.part_id}>{partLabel(library, p.part_id)} · size {p.contact_size}</option>
-                ))}
-              </select>
+              <PartSelect library={library} defs={library.seal_plug_defs} value={cd.seal_plug_part_id} empty="—" detail={(p) => `size ${p.contact_size}`} onChange={(id) => onCd({ seal_plug_part_id: id })} />
             </label>
             </>)}
             <label className="lib-field-wide">

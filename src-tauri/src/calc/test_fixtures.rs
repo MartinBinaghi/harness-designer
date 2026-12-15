@@ -28,6 +28,7 @@ pub(super) fn part(id: i64, category: &str, qty_per_pack: f64, price_usd: Option
     Part {
         id,
         part_number: format!("P{id}"),
+        name: None,
         manufacturer: None,
         description: None,
         category: category.into(),

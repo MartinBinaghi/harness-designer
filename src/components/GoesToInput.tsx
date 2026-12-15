@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { searchEnds, type EndChoice } from "../logic/projectEdit";
+import { SuggestList } from "./SuggestList";
 
 /**
  * "Goes to": texto libre con una lista propia de destinos que contienen lo
@@ -12,6 +13,7 @@ export function GoesToInput({ initial, choices, onCommit }: { initial: string; c
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   const found = useMemo(() => (open ? searchEnds(choices, text) : []), [open, choices, text]);
+  const close = useCallback(() => setOpen(false), []);
   const commit = (value = text) => {
     setOpen(false);
     if (value.trim() !== initial) onCommit(value.trim());
@@ -20,8 +22,6 @@ export function GoesToInput({ initial, choices, onCommit }: { initial: string; c
     setText(label);
     commit(label);
   };
-  // Fija a la ventana: la tabla del pinout recorta lo que se sale de ella.
-  const box = open && found.length > 0 ? input.current?.getBoundingClientRect() : undefined;
   return (
     <>
       <input
@@ -55,24 +55,8 @@ export function GoesToInput({ initial, choices, onCommit }: { initial: string; c
           }
         }}
       />
-      {box && (
-        <ul className="goes-to-list" role="listbox" style={{ left: box.left, top: box.bottom + 2, minWidth: box.width }}>
-          {found.map((label, i) => (
-            <li
-              key={label}
-              role="option"
-              aria-selected={i === active}
-              className={i === active ? "active" : undefined}
-              // mousedown, no click: el clic llegaría después del blur, que ya confirmó lo escrito.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(label);
-              }}
-            >
-              {label}
-            </li>
-          ))}
-        </ul>
+      {open && found.length > 0 && input.current && (
+        <SuggestList input={input.current} items={found.map((label) => ({ key: label, label }))} active={active} onPick={(i) => pick(found[i])} onClose={close} />
       )}
     </>
   );

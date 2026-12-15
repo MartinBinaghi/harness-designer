@@ -18,7 +18,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub id: i64,
+    /// Número de parte del fabricante, para comprarla (puede quedar vacío).
     pub part_number: String,
+    /// Con lo que se la busca y se la elige; sin nombre, se usa el número.
+    pub name: Option<String>,
     pub manufacturer: Option<String>,
     pub description: Option<String>,
     pub category: String,
@@ -29,16 +32,25 @@ pub struct Part {
 }
 
 impl Part {
-    /// Cómo se reconoce: por su número de parte o nombre; si no tiene, por su
-    /// descripción. La misma regla que `partName` en la pantalla (los dos lados
-    /// se prueban con `tests/name-cases.json`).
+    /// Cómo se reconoce: por su nombre; si no tiene, por su número de parte, y
+    /// si tampoco, por su descripción. La misma regla que `partName` en la
+    /// pantalla (los dos lados se prueban con `tests/name-cases.json`).
     pub fn label(&self) -> String {
-        let description = self.description.as_deref().unwrap_or_default();
-        match (self.part_number.trim(), description.trim()) {
-            ("", "") => format!("unnamed part #{}", self.id),
-            ("", description) => description.to_string(),
-            (part_number, _) => part_number.to_string(),
-        }
+        [
+            self.name.as_deref().unwrap_or_default(),
+            &self.part_number,
+            self.description.as_deref().unwrap_or_default(),
+        ]
+        .into_iter()
+        .map(str::trim)
+        .find(|text| !text.is_empty())
+        .map_or_else(|| format!("unnamed part #{}", self.id), str::to_string)
+    }
+
+    /// El número de parte, cuando no es ya lo que se muestra en `label`.
+    pub fn number_besides_label(&self) -> Option<String> {
+        let number = self.part_number.trim();
+        (!number.is_empty() && number != self.label()).then(|| number.to_string())
     }
 }
 

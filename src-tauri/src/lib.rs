@@ -159,7 +159,17 @@ fn add_new_base_parts(state: &AppState, before: Library) -> (Library, Option<Str
     let mut notice = match added.len() {
         0 => String::new(),
         n => {
-            let shown = added.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+            // Por su nombre, que es como se las busca.
+            let name = |number: &String| {
+                let part = after.parts.iter().find(|p| p.part_number == *number);
+                part.map_or_else(|| number.clone(), |p| p.label())
+            };
+            let shown = added
+                .iter()
+                .take(5)
+                .map(name)
+                .collect::<Vec<_>>()
+                .join(", ");
             let more = if n > 5 {
                 format!(" and {} more", n - 5)
             } else {
@@ -850,7 +860,7 @@ mod tests {
         let (opened, notice) = add_new_base_parts(&state, library.clone());
         assert!(notice
             .unwrap()
-            .starts_with("Added 1 new standard part to the library: DT06-2S"));
+            .starts_with("Added 1 new standard part to the library: DT 2-way female"));
         let on_file = |p: &str| {
             let conn = db::open_library(p).unwrap();
             model::library::load(&conn).unwrap()

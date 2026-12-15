@@ -10,7 +10,7 @@
  * compara la posición de los dibujos (diagrama, esquema): no cambia el arnés.
  * Funciones puras, chequeadas en tests/revisionDiff.test.ts.
  */
-import { partLabel, type Library } from "../model/library.ts";
+import { partNameAndNumber, type Library } from "../model/library.ts";
 import type { ProjectData, WireEnd, WireInstance } from "../model/project";
 import { endLabel } from "./projectEdit.ts";
 import { nodeName, wireFunction, wireType } from "./sheets.ts";
@@ -152,11 +152,11 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
     if (id == null) return null;
     for (const dd of library.device_defs) {
       const dc = dd.connectors.find((c) => c.id === id);
-      if (dc) return `${partLabel(library, dd.part_id)} · ${dc.label}`;
+      if (dc) return `${partNameAndNumber(library, dd.part_id)} · ${dc.label}`;
     }
     return `#${id}`;
   };
-  const termination = (kind: string | null, partId: number | null) => (kind ? (partId != null ? `${kind} · ${partLabel(library, partId)}` : kind) : null);
+  const termination = (kind: string | null, partId: number | null) => (kind ? (partId != null ? `${kind} · ${partNameAndNumber(library, partId)}` : kind) : null);
   const connectors = matchBy(
     before.connector_instances,
     after.connector_instances,
@@ -177,11 +177,11 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       return [
         ...fields([
           ["Name", x.name, y.name],
-          ["Part", partLabel(library, x.library_part_id), partLabel(library, y.library_part_id)],
+          ["Part", partNameAndNumber(library, x.library_part_id), partNameAndNumber(library, y.library_part_id)],
           ["Device", deviceLabel(x.device_connector_id), deviceLabel(y.device_connector_id)],
           ["Status", x.status, y.status],
           ["Termination", termination(x.termination, x.termination_library_part_id), termination(y.termination, y.termination_library_part_id)],
-          ["Backshell", x.backshell_library_part_id != null ? partLabel(library, x.backshell_library_part_id) : null, y.backshell_library_part_id != null ? partLabel(library, y.backshell_library_part_id) : null],
+          ["Backshell", x.backshell_library_part_id != null ? partNameAndNumber(library, x.backshell_library_part_id) : null, y.backshell_library_part_id != null ? partNameAndNumber(library, y.backshell_library_part_id) : null],
           ["Interconnection", x.is_interconnect, y.is_interconnect],
           ["Mates with", x.mates_with, y.mates_with],
         ]),
@@ -227,7 +227,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       (x, y) =>
         fields([
           ["Name", x.name, y.name],
-          ["Part", partLabel(library, x.library_part_id), partLabel(library, y.library_part_id)],
+          ["Part", partNameAndNumber(library, x.library_part_id), partNameAndNumber(library, y.library_part_id)],
           ["Place", placeOf(before, x), placeOf(after, y)],
         ]),
     ),
@@ -239,7 +239,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       (x, y) =>
         fields([
           ["Name", x.name, y.name],
-          ["Terminal", x.terminal_library_part_id != null ? partLabel(library, x.terminal_library_part_id) : null, y.terminal_library_part_id != null ? partLabel(library, y.terminal_library_part_id) : null],
+          ["Terminal", x.terminal_library_part_id != null ? partNameAndNumber(library, x.terminal_library_part_id) : null, y.terminal_library_part_id != null ? partNameAndNumber(library, y.terminal_library_part_id) : null],
         ]),
     ),
     ...matchBy(
@@ -250,13 +250,13 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       (x, y) =>
         fields([
           ["Name", x.name, y.name],
-          ["Part", partLabel(library, x.library_part_id), partLabel(library, y.library_part_id)],
+          ["Part", partNameAndNumber(library, x.library_part_id), partNameAndNumber(library, y.library_part_id)],
           ["Place", placeOf(before, x), placeOf(after, y)],
         ]),
     ),
   ];
 
-  const covering = (id: number | null) => (id != null ? partLabel(library, id) : null);
+  const covering = (id: number | null) => (id != null ? partNameAndNumber(library, id) : null);
   const segments = matchBy(
     before.segments,
     after.segments,
@@ -272,7 +272,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       ]),
   );
   const breakoutTermination = (n: ProjectData["nodes"][number]) =>
-    n.termination ? [NODE_TERMINATION_LABELS[n.termination], n.termination_library_part_id != null ? partLabel(library, n.termination_library_part_id) : ""].filter(Boolean).join(" · ") : null;
+    n.termination ? [NODE_TERMINATION_LABELS[n.termination], n.termination_library_part_id != null ? partNameAndNumber(library, n.termination_library_part_id) : ""].filter(Boolean).join(" · ") : null;
   const breakouts = matchBy(
     before.nodes.filter((n) => n.kind === "breakout"),
     after.nodes.filter((n) => n.kind === "breakout"),
@@ -317,7 +317,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
       (c) => `Bought cable ${c.short_id}`,
       (x, y) =>
         fields([
-          ["Part", partLabel(library, x.library_part_id), partLabel(library, y.library_part_id)],
+          ["Part", partNameAndNumber(library, x.library_part_id), partNameAndNumber(library, y.library_part_id)],
           ["Conductors", conductors(before, x.id), conductors(after, y.id)],
         ]),
     ),

@@ -5,7 +5,7 @@
  * sin React, para chequearlas con tests/sheets.test.ts.
  */
 import type { CableCutLength, CoveringCut, PinDestinations, SegmentDiameterInfo, WireCutLength } from "../model/calc";
-import { devicePinName, partLabel, type Library } from "../model/library.ts";
+import { devicePinName, partLabel, partNameAndNumber, type Library } from "../model/library.ts";
 import { endLabel } from "./projectEdit.ts";
 import { componentName, connectorName, groundName, pinName, spliceName } from "./names.ts";
 import type { ProjectData, WireEnd, WireInstance } from "../model/project";
@@ -233,7 +233,7 @@ export function coveringRows(project: ProjectData, library: Library, cuts: Cover
       segmentId: seg.id,
       between: `${nodeName(project, seg.node_a_id)} – ${nodeName(project, seg.node_b_id)}`,
       size: def ? heatShrinkSize(def.supplied_diameter_mm) : "none in library fits",
-      part: def ? partLabel(library, def.part_id) : "",
+      part: def ? partNameAndNumber(library, def.part_id) : "",
       suggested: cut.suggested,
       segmentMm: cut.segment_length_mm,
       legsMm: cut.legs_mm,
@@ -248,7 +248,7 @@ export function coveringRows(project: ProjectData, library: Library, cuts: Cover
  * breakouts y las piezas de termo con adhesivo (conector o breakout).
  */
 export function terminationRows(project: ProjectData, library: Library): [where: string, what: string, part: string][] {
-  const part = (id: number | null) => (id == null ? "not chosen" : partLabel(library, id));
+  const part = (id: number | null) => (id == null ? "not chosen" : partNameAndNumber(library, id));
   const adhesive = (id: number | null, lengthMm: number | null = null) => {
     const def = library.covering_defs.find((c) => c.part_id === id);
     const what = def ? `${heatShrinkSize(def.supplied_diameter_mm)} · ${part(id)}` : part(id);
@@ -537,7 +537,7 @@ export function assemblyBranches(project: ProjectData, library: Library, diamete
         return {
           nodeId: l.to,
           name: connectors.map(connectorName).join(" / ") || (ground ? groundName(ground) : "") || (isLeaf(l) ? nodeName(project, l.to) : ""),
-          part: connectors.map((c) => partLabel(library, c.library_part_id)).join(" / ") || (ground ? partLabel(library, ground.terminal_library_part_id) : ""),
+          part: connectors.map((c) => partNameAndNumber(library, c.library_part_id)).join(" / ") || (ground ? partNameAndNumber(library, ground.terminal_library_part_id) : ""),
           lengthMm: l.seg.length_mm,
           hs: segmentHeatShrink(project, library, l.seg.id, diameters),
           branch: nums.get(l.to) ?? null,

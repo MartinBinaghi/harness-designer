@@ -8,6 +8,7 @@ import { partLabel, type Library } from "../model/library";
 import { EndEditor } from "../components/EndEditor";
 import { ConnectorViews } from "../components/ConnectorViews";
 import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
+import { PartSelect } from "../components/PartSelect";
 import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS, nodeLabel } from "../logic/nodeLabels";
 import { formatAmps, formatVolts } from "../logic/electrical";
 import { componentName, connectorName, groundName, spliceName } from "../logic/names";
@@ -367,7 +368,6 @@ export default function Inspector({ project, setProject, library, selection, onS
   }
 
   const nodeOptions = project.nodes.map((n) => ({ value: n.id, label: nodeLabel(project, n) }));
-  const parts = (defs: { part_id: number }[]) => defs.map((d) => ({ value: d.part_id, label: partLabel(library, d.part_id) }));
 
   let title = "";
   let fields: ReactNode = null;
@@ -472,10 +472,12 @@ export default function Inspector({ project, setProject, library, selection, onS
           {node.termination === "boot_straight" && (
             <>
               <Field label="Boot">
-                <Select
+                <PartSelect
+                  className="inspector-input inspector-input-wide"
+                  library={library}
+                  defs={library.accessory_defs.filter((a) => a.orientation === "straight")}
                   value={node.termination_library_part_id}
                   empty="—"
-                  options={parts(library.accessory_defs.filter((a) => a.orientation === "straight"))}
                   onChange={(v) => set({ termination_library_part_id: v })}
                 />
               </Field>
@@ -502,13 +504,13 @@ export default function Inspector({ project, setProject, library, selection, onS
           )}
           {node.termination === "t_mold" && (
             <Field label="T-mold">
-              <Select value={node.termination_library_part_id} empty="—" options={parts(library.t_mold_defs)} onChange={(v) => set({ termination_library_part_id: v })} />
+              <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.t_mold_defs} value={node.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
             </Field>
           )}
           {node.termination === "adhesive_heatshrink" && (
             <>
               <Field label="Covering">
-                <Select value={node.termination_library_part_id} empty="—" options={parts(library.covering_defs)} onChange={(v) => set({ termination_library_part_id: v })} />
+                <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.covering_defs} value={node.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
               </Field>
               {/* Va sobre los termos que llegan al breakout: solo suma al BOM y al costo. */}
               <Field label="Piece length">
@@ -540,7 +542,7 @@ export default function Inspector({ project, setProject, library, selection, onS
             <NumberInput value={seg.twist_pitch_mm} nullable min={1} unit="mm" placeholder="default" info="Empty: the project's twist pitch, a multiple of the bundle diameter." onCommit={(v) => set({ twist_pitch_mm: v })} />
           </Field>
           <Field label="Covering">
-            <Select value={seg.covering_library_part_id} empty="—" options={parts(library.covering_defs)} onChange={(v) => set({ covering_library_part_id: v })} />
+            <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.covering_defs} value={seg.covering_library_part_id} empty="—" onChange={(v) => set({ covering_library_part_id: v })} />
           </Field>
           {/* Hacia atrás = vuelve hacia el conector principal, al lado del tramo que llega (diagrama y hoja de armado). */}
           <Field label="Leaves its breakout">
@@ -590,12 +592,12 @@ export default function Inspector({ project, setProject, library, selection, onS
           </Field>
           {isBoot && (
             <Field label="Boot">
-              <Select value={c.termination_library_part_id} empty="—" options={parts(library.accessory_defs)} onChange={(v) => set({ termination_library_part_id: v })} />
+              <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.accessory_defs} value={c.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
             </Field>
           )}
           {c.termination === "adhesive_heatshrink" && (
             <Field label="Covering">
-              <Select value={c.termination_library_part_id} empty="—" options={parts(library.covering_defs)} onChange={(v) => set({ termination_library_part_id: v })} />
+              <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.covering_defs} value={c.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
             </Field>
           )}
           <Field label="Interconnect">
@@ -623,7 +625,7 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="Name"><TextInput value={g.name} onChange={(v) => set({ name: v })} placeholder="e.g. Chassis ground" /></Field>
           <Field label="Node"><Select value={g.node_id} options={nodeOptions} onChange={(v) => v !== null && set({ node_id: v })} /></Field>
           <Field label="Terminal (ring lug)">
-            <Select value={g.terminal_library_part_id} empty="—" options={parts(terminals)} onChange={(v) => set({ terminal_library_part_id: v })} />
+            <PartSelect className="inspector-input inspector-input-wide" library={library} defs={terminals} value={g.terminal_library_part_id} empty="—" onChange={(v) => set({ terminal_library_part_id: v })} />
             {terminals.length === 0 && (
               <span className="hint">No ring lugs in the library yet: add one in Library → Connectors with a single cavity.</span>
             )}
@@ -640,7 +642,7 @@ export default function Inspector({ project, setProject, library, selection, onS
         <>
           <Field label="ID"><TextInput value={s.short_id} onChange={(v) => set({ short_id: v })} placeholder="SP1" /></Field>
           <Field label="Name"><TextInput value={s.name} onChange={(v) => set({ name: v })} placeholder="e.g. Coils pin 2" /></Field>
-          <Field label="Part"><Select value={s.library_part_id} options={parts(library.splice_defs)} onChange={(v) => v !== null && set({ library_part_id: v })} /></Field>
+          <Field label="Part"><PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.splice_defs} value={s.library_part_id} onChange={(v) => v !== null && set({ library_part_id: v })} /></Field>
           <LocationFields project={project} item={s} nodeOptions={nodeOptions} set={set} />
         </>
       );
@@ -655,9 +657,12 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="ID"><TextInput value={c.short_id} onChange={(v) => set({ short_id: v })} placeholder="R1" /></Field>
           <Field label="Name"><TextInput value={c.name} onChange={(v) => set({ name: v })} placeholder="e.g. CAN termination 100 Ω" /></Field>
           <Field label="Part">
-            <Select
+            <PartSelect
+              className="inspector-input inspector-input-wide"
+              library={library}
+              defs={library.component_defs}
+              detail={(d) => [d.component_type, d.value].filter(Boolean).join(" · ")}
               value={c.library_part_id}
-              options={library.component_defs.map((d) => ({ value: d.part_id, label: [partLabel(library, d.part_id), d.component_type, d.value].filter(Boolean).join(" · ") }))}
               onChange={(v) => v !== null && set({ library_part_id: v })}
             />
           </Field>
@@ -699,9 +704,12 @@ export default function Inspector({ project, setProject, library, selection, onS
             </span>
           </Field>
           <Field label="Wire">
-            <Select
+            <PartSelect
+              className="inspector-input inspector-input-wide"
+              library={library}
+              defs={library.wire_defs}
+              detail={(wd) => wd.gauge}
               value={w.library_part_id}
-              options={library.wire_defs.map((wd) => ({ value: wd.part_id, label: `${partLabel(library, wd.part_id)} · ${wd.gauge}` }))}
               onChange={(v) => v !== null && setProject(setWireType(project, w.id, v))}
             />
           </Field>

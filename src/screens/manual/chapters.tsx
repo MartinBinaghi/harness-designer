@@ -105,7 +105,7 @@ export const chapters: Chapter[] = [
             </ul>
           </li>
           <li>
-            <strong>Poner los conectores.</strong> Doble clic en cada extremo: se elige la pieza (<U>Part</U>), se le pone el nombre con que se lo reconoce en el
+            <strong>Poner los conectores.</strong> Doble clic en cada extremo: se elige la pieza (<U>Part</U>, escribiendo parte de su nombre), se le pone el nombre con que se lo reconoce en el
             taller ("Temp. agua", "Bobina 1") y <U>Assign connector</U>. La ventana pasa a mostrar su pinout: se puede cargar ahí mismo, o cerrarla con <U>Done</U> y
             dejarlo para después.
           </li>
@@ -147,11 +147,21 @@ export const chapters: Chapter[] = [
         <Note>
           Es compartida: si se cambia una parte, cambia en todos los arneses que la usan. Para una pieza distinta, mejor cargar una nueva que modificar la que está.
         </Note>
+        <h3>Nombre y número de parte</h3>
+        <p>
+          Cada parte tiene un <strong>nombre</strong> ("DT 2-way female") y un <strong>número de parte</strong> (DT06-2S). Se la busca y se la elige por el nombre;
+          el número es para comprarla, y sale junto al nombre en las hojas y en la lista de materiales. Si una parte no tiene nombre, se muestra y se busca por
+          su número.
+        </p>
+        <p>
+          Donde se elige una parte, se escribe lo que se recuerde, en cualquier orden: <code>dt 2 female</code>, <code>coil</code>, <code>boot 63</code>. Si ningún
+          nombre coincide, busca también por número. Un clic, sin escribir nada, muestra todas.
+        </p>
         <h3>Cargar un conector</h3>
         <ol>
           <li>
-            <U>Connectors</U> → <U>+ New connector</U>, el número de parte y <U>Add to library</U>. <strong>Si no tiene número de parte, va un nombre</strong>{" "}
-            ("Tablero del cliente"): es con lo que después se lo busca para ponerlo en el arnés.
+            <U>Connectors</U> → <U>+ New connector</U>, un nombre (<U>Name</U>: "Tablero del cliente"), el número de parte si se sabe y{" "}
+            <U>Add to library</U>. <strong>El nombre es con lo que después se lo busca</strong> para ponerlo en el arnés.
           </li>
           <li>
             Género (<U>Gender</U>: <U>Male</U> macho, <U>Female</U> hembra) y serie (<U>Series</U>: DT, DTM…). Para las series conocidas el programa dibuja la cara
@@ -522,8 +532,8 @@ export const chapters: Chapter[] = [
       <dl>
         <dt>No encuentro el conector en la lista.</dt>
         <dd>
-          Falta en la biblioteca: se carga en <U>Library</U> → <U>Connectors</U> → <U>+ New connector</U>. Si ya se cargó, está con el número de parte o nombre que
-          se le puso; el buscador de <U>Library</U> también mira la descripción.
+          Falta en la biblioteca: se carga en <U>Library</U> → <U>Connectors</U> → <U>+ New connector</U>. Si ya se cargó, está con el nombre que se le puso o,
+          si quedó sin nombre, con su número de parte; el buscador de <U>Library</U> también mira la descripción.
         </dd>
         <dt>Cargué las vías en la biblioteca y el conector del arnés no las tiene.</dt>
         <dd>

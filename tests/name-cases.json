@@ -75,7 +75,16 @@
   },
   {
     "kind": "part",
-    "name": "DTM06-3S",
+    "name": " DTM 3-way female ",
+    "part_number": "DTM06-3S",
+    "short_id": "16",
+    "description": "DTM 3-way plug",
+    "label": "DTM 3-way female"
+  },
+  {
+    "kind": "part",
+    "name": "",
+    "part_number": " DTM06-3S",
     "short_id": "16",
     "description": "DTM 3-way plug",
     "label": "DTM06-3S"
@@ -83,6 +92,7 @@
   {
     "kind": "part",
     "name": " ",
+    "part_number": " ",
     "short_id": "108",
     "description": " Dash connector ",
     "label": "Dash connector"

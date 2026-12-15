@@ -5,6 +5,7 @@ use super::catalog::{
     MATED_HOUSINGS, OTHER_HOUSINGS, SRG_LOOM, SUPERSEAL_10, SUPERSEAL_10_CAVITY_PLUG,
     SUPERSEAL_10_SOCKETS,
 };
+use super::names::base_name;
 use crate::model::library::{
     AccessoryDef, AccessoryDefConnectorMatch, ConnectorDef, ConnectorDefCavity, ContactDef,
     CoveringDef, DeviceDef, DeviceDefConnector, DeviceDefPin, Library, Part, SealPlugDef, WireDef,
@@ -23,6 +24,7 @@ fn push_part(
     library.parts.push(Part {
         id,
         part_number,
+        name: None,
         manufacturer: Some(manufacturer.into()),
         description: Some(description),
         category: category.into(),
@@ -99,6 +101,7 @@ pub fn base_library() -> Library {
                 library.parts.push(Part {
                     id,
                     part_number: part_number.into(),
+                    name: None,
                     manufacturer: Some(family.manufacturer.into()),
                     description: Some(format!(
                         "{} {}-way {} — base library, unverified: check datasheet",
@@ -381,6 +384,7 @@ pub fn base_library() -> Library {
         library.parts.push(Part {
             id,
             part_number: format!("M22759/32-{awg}"),
+            name: None,
             manufacturer: None,
             description: Some(format!(
                 "{awg} AWG ETFE, 150 °C, 600 V (Raychem Spec 55) — color as per order code"
@@ -410,6 +414,7 @@ pub fn base_library() -> Library {
     library.parts.push(Part {
         id: ethernet,
         part_number: "ETHERNET TWISTED PAIR 24 AWG".into(),
+        name: None,
         manufacturer: None,
         description: Some("Ethernet twisted pair, 2 x 24 AWG, unshielded (brand to confirm; OD provisional = 2 x 1.0 mm, measure the whole pair)".into()),
         category: "wire".into(),
@@ -503,6 +508,9 @@ pub fn base_library() -> Library {
             part_id: id,
             connectors,
         });
+    }
+    for part in &mut library.parts {
+        part.name = base_name(&part.part_number).map(Into::into);
     }
     library
 }

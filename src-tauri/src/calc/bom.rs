@@ -12,6 +12,8 @@ pub struct BomRow {
     pub category: String,
     /// Cómo se reconoce la parte (`Part::label`).
     pub part_name: String,
+    /// El número de parte, para comprarla, si no es lo que ya dice `part_name`.
+    pub part_number: Option<String>,
     /// Cantidad usada: unidades, o metros para partes de tipo "wire".
     pub quantity_needed: f64,
     /// Repuesto (% de la categoría, en unidades enteras si la parte va por unidad).
@@ -61,6 +63,7 @@ fn bom_row(
         library_part_id: part_id,
         category: part.category.clone(),
         part_name: part.label(),
+        part_number: part.number_besides_label(),
         quantity_needed,
         spare,
         unit: part.purchase_unit.clone(),
@@ -326,6 +329,7 @@ mod tests {
             library_part_id: 1,
             category: "wire".into(),
             part_name: "P1".into(),
+            part_number: None,
             quantity_needed: 10.0,
             spare: 0.0,
             unit: "meter".into(),

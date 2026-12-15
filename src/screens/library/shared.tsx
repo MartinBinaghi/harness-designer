@@ -1,42 +1,36 @@
 import { useState, type ReactNode } from "react";
-import { partName, type Library, type Part } from "../../model/library";
+import type { PartNaming } from "../../logic/libraryEdit";
+import { partName, partNumberBeside, type Library, type Part } from "../../model/library";
 
 /** Piezas comunes de las pestañas de la biblioteca. */
 
-export function matchesSearch(query: string, fields: (string | null | undefined)[]): boolean {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  return fields.some((f) => (f ?? "").toLowerCase().includes(q));
-}
-
-/** Lo que se busca de una parte en cualquier pestaña: número o nombre, fabricante y descripción. */
-export const partSearchFields = (part: Part | undefined) => [part?.part_number, part?.manufacturer, part?.description];
-
 /**
  * El botón para cargar una parte nueva, arriba en cada pestaña. Pide primero el
- * nombre: sin él, la parte no se podría encontrar ni elegir en el arnés.
+ * nombre (o el número de parte): sin ninguno, no se la podría encontrar ni
+ * elegir en el arnés.
  * `make` devuelve la biblioteca con la parte nueva (última en `parts`).
  */
 export function NewPart({ what, library, setLibrary, make, onAdded }: {
   what: string;
   library: Library;
   setLibrary: (l: Library) => void;
-  make: (name: string) => Library;
+  make: (naming: PartNaming) => Library;
   onAdded: (part: Part) => void;
 }) {
-  const [name, setName] = useState<string | null>(null);
-  if (name === null) return <button className="button-primary new-part-button" onClick={() => setName("")}>+ New {what}</button>;
+  const [draft, setDraft] = useState<{ name: string; number: string } | null>(null);
+  if (draft === null) return <button className="button-primary new-part-button" onClick={() => setDraft({ name: "", number: "" })}>+ New {what}</button>;
 
-  const clean = name.trim();
-  // Repetido solo entre partes del mismo tipo: un equipo se puede llamar como su conector.
-  const made = clean ? make(clean) : null;
+  const naming: PartNaming = { name: draft.name.trim() || null, part_number: draft.number.trim() };
+  const made = naming.name || naming.part_number ? make(naming) : null;
   const part = made?.parts[made.parts.length - 1];
-  const repeated = part != null && library.parts.some((p) => p.category === part.category && partName(p).toLowerCase() === clean.toLowerCase());
+  // Repetido solo entre partes del mismo tipo: un equipo se puede llamar como su conector.
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const repeated = part && library.parts.find((p) => p.category === part.category && (same(partName(p), partName(part)) || (naming.part_number !== "" && same(p.part_number, naming.part_number))));
   function add() {
     if (!made || !part || repeated) return;
     setLibrary(made);
     onAdded(part);
-    setName(null);
+    setDraft(null);
     // Ya con la parte en pantalla: se enfoca su nombre, que también la trae a la vista.
     window.setTimeout(() => document.getElementById(`lib-part-${part.id}`)?.focus(), 50);
   }
@@ -47,17 +41,21 @@ export function NewPart({ what, library, setLibrary, make, onAdded }: {
         e.preventDefault();
         add();
       }}
-      onKeyDown={(e) => e.key === "Escape" && setName(null)}
+      onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
     >
       <label>
-        <span className="field-label">New {what}: part number or name</span>
-        <input autoFocus value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="what you'll look for it by" />
+        <span className="field-label">New {what}: name</span>
+        <input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })} placeholder="what you'll look for it by" />
+      </label>
+      <label>
+        <span className="field-label">Part number</span>
+        <input value={draft.number} onChange={(e) => setDraft({ ...draft, number: e.currentTarget.value })} placeholder="to buy it (optional)" />
       </label>
       <span className="new-part-actions">
-        <button type="submit" className="button-primary" disabled={!made || repeated}>Add to library</button>
-        <button type="button" onClick={() => setName(null)}>Cancel</button>
+        <button type="submit" className="button-primary" disabled={!made || repeated !== undefined}>Add to library</button>
+        <button type="button" onClick={() => setDraft(null)}>Cancel</button>
       </span>
-      {repeated && <p className="new-part-repeated" role="alert">There's already a part called {clean}.</p>}
+      {repeated && <p className="new-part-repeated" role="alert">There's already a part like this: {[partName(repeated), partNumberBeside(repeated)].filter(Boolean).join(" · ")}.</p>}
     </form>
   );
 }
@@ -82,24 +80,31 @@ export function FilterBar({ add, search, setSearch, placeholder, count, total, c
   );
 }
 
-/** El número de parte o nombre, grande, arriba de la ficha (conectores y dispositivos). */
+/** El nombre, grande, y el número de parte, arriba de la ficha (conectores y dispositivos). */
 export function PartNameField({ part, onPart }: { part: Part; onPart: (patch: Partial<Part>) => void }) {
   return (
-    <label className="lib-detail-name">
-      <span className="field-label">Part number or name</span>
-      <input id={`lib-part-${part.id}`} className="lib-detail-pn" value={part.part_number} onChange={(e) => onPart({ part_number: e.currentTarget.value })} placeholder={partName(part)} />
-    </label>
+    <>
+      <label className="lib-detail-name">
+        <span className="field-label">Name</span>
+        <input id={`lib-part-${part.id}`} className="lib-detail-title" value={part.name ?? ""} onChange={(e) => onPart({ name: e.currentTarget.value || null })} placeholder={partName(part)} />
+      </label>
+      <label className="lib-detail-name">
+        <span className="field-label">Part number</span>
+        <input className="lib-detail-pn" value={part.part_number} onChange={(e) => onPart({ part_number: e.currentTarget.value })} placeholder="to buy it" />
+      </label>
+    </>
   );
 }
 
 /** Para el renglón elegido de una lista: que quede a la vista (una parte nueva va al final). */
 export const scrollIntoList = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
-/** Columnas de toda parte: número de parte o nombre, fabricante y precio. */
+/** Columnas de toda parte: nombre, número de parte, fabricante y precio. */
 export function PartFields({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
   return (
     <>
-      <td><input id={`lib-part-${part.id}`} value={part.part_number} onChange={(e) => onChange({ part_number: e.currentTarget.value })} placeholder={partName(part)} aria-label="Part number or name" /></td>
+      <td><input id={`lib-part-${part.id}`} className="lib-cell-name" value={part.name ?? ""} onChange={(e) => onChange({ name: e.currentTarget.value || null })} placeholder={partName(part)} title={part.name ?? undefined} aria-label="Name" /></td>
+      <td><input value={part.part_number} onChange={(e) => onChange({ part_number: e.currentTarget.value })} placeholder="part number" aria-label="Part number" /></td>
       <td><input value={part.manufacturer ?? ""} onChange={(e) => onChange({ manufacturer: e.currentTarget.value || null })} placeholder="manufacturer" /></td>
       <td>
         <input

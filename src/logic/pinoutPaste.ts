@@ -45,12 +45,15 @@ export function guessPinoutRoles(rows: string[][]): PinoutRole[] {
   return isHeader ? Array.from({ length: columns }, (_, i) => guessed[i] ?? "ignore") : byPosition;
 }
 
-/** Tipo de cable escrito: el nombre que muestra el pinout ("22 AWG · M22759/32"), el número de parte o el calibre si es uno solo. */
+/** Tipo de cable escrito: lo que muestra el pinout ("22 AWG · M22759/32"), su nombre, su número de parte o el calibre si es uno solo. */
 export function matchWireType(library: Library, text: string): number | null {
   const t = text.trim().toLowerCase();
   if (!t) return null;
   const label = (d: Library["wire_defs"][number]) => `${d.gauge}${d.spec ? ` · ${d.spec}` : ""}`.toLowerCase();
-  const exact = library.wire_defs.find((d) => label(d) === t || library.parts.find((p) => p.id === d.part_id)?.part_number.toLowerCase() === t);
+  const exact = library.wire_defs.find((d) => {
+    const part = library.parts.find((p) => p.id === d.part_id);
+    return [label(d), part?.name?.trim().toLowerCase(), part?.part_number.trim().toLowerCase()].includes(t);
+  });
   if (exact) return exact.part_id;
   const byGauge = library.wire_defs.filter((d) => d.gauge.toLowerCase() === t);
   return byGauge.length === 1 ? byGauge[0].part_id : null;

@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Node, ProjectData, Segment, Selection } from "../model/project";
 import type { RouteLeg } from "../model/calc";
 import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS } from "../logic/nodeLabels";
-import { partLabel, type Library } from "../model/library";
+import type { Library } from "../model/library";
+import { PartSelect } from "../components/PartSelect";
 import { buildTreeText } from "../logic/tree";
 import { FolderIcon, SaveIcon, TrashIcon } from "../components/icons";
 import { fileName, isChosenPath, pickFileToOpen, pickFileToSave } from "../platform/fileDialogs";
@@ -274,27 +275,11 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                     </td>
                     <td>
                       {node.termination === "t_mold" && (
-                        <select
-                          value={node.termination_library_part_id ?? ""}
-                          onChange={(e) => updateNode(node.id, { termination_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
-                        >
-                          <option value="">—</option>
-                          {library.t_mold_defs.map((td) => (
-                            <option key={td.part_id} value={td.part_id}>{partLabel(library, td.part_id)}</option>
-                          ))}
-                        </select>
+                        <PartSelect library={library} defs={library.t_mold_defs} value={node.termination_library_part_id} empty="—" onChange={(id) => updateNode(node.id, { termination_library_part_id: id })} />
                       )}
                       {/* El tramo sobre el que va el boot se elige en el Inspector. */}
                       {node.termination === "boot_straight" && (
-                        <select
-                          value={node.termination_library_part_id ?? ""}
-                          onChange={(e) => updateNode(node.id, { termination_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
-                        >
-                          <option value="">—</option>
-                          {library.accessory_defs.filter((a) => a.orientation === "straight").map((a) => (
-                            <option key={a.part_id} value={a.part_id}>{partLabel(library, a.part_id)}</option>
-                          ))}
-                        </select>
+                        <PartSelect library={library} defs={library.accessory_defs.filter((a) => a.orientation === "straight")} value={node.termination_library_part_id} empty="—" onChange={(id) => updateNode(node.id, { termination_library_part_id: id })} />
                       )}
                     </td>
                     <td>
@@ -349,15 +334,7 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                       />
                     </td>
                     <td>
-                      <select
-                        value={segment.covering_library_part_id ?? ""}
-                        onChange={(e) => updateSegment(segment.id, { covering_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
-                      >
-                        <option value="">—</option>
-                        {library.covering_defs.map((cd) => (
-                          <option key={cd.part_id} value={cd.part_id}>{partLabel(library, cd.part_id)}</option>
-                        ))}
-                      </select>
+                      <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => updateSegment(segment.id, { covering_library_part_id: id })} />
                     </td>
                     <td>
                       <button className="icon-button" onClick={() => removeSegment(segment.id)} title="Delete" aria-label="Delete segment">

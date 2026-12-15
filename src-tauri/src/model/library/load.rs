@@ -9,20 +9,21 @@ use rusqlite::{params, Connection, Result};
 
 pub fn load(conn: &Connection) -> Result<Library> {
     let mut parts_stmt = conn.prepare(
-        "SELECT id, part_number, manufacturer, description, category, purchase_unit, qty_per_pack, price_usd, price_date FROM parts",
+        "SELECT id, part_number, name, manufacturer, description, category, purchase_unit, qty_per_pack, price_usd, price_date FROM parts",
     )?;
     let parts = parts_stmt
         .query_map([], |row| {
             Ok(Part {
                 id: row.get(0)?,
                 part_number: row.get(1)?,
-                manufacturer: row.get(2)?,
-                description: row.get(3)?,
-                category: row.get(4)?,
-                purchase_unit: row.get(5)?,
-                qty_per_pack: row.get(6)?,
-                price_usd: row.get(7)?,
-                price_date: row.get(8)?,
+                name: row.get(2)?,
+                manufacturer: row.get(3)?,
+                description: row.get(4)?,
+                category: row.get(5)?,
+                purchase_unit: row.get(6)?,
+                qty_per_pack: row.get(7)?,
+                price_usd: row.get(8)?,
+                price_date: row.get(9)?,
             })
         })?
         .collect::<Result<Vec<_>>>()?;

@@ -70,6 +70,7 @@ pub const LIBRARY: Format = Format {
         library_v3_to_v4,
         library_v4_to_v5,
         library_v5_to_v6,
+        library_v6_to_v7,
     ],
 };
 
@@ -337,6 +338,26 @@ fn library_v4_to_v5(tx: &Transaction) -> rusqlite::Result<()> {
 /// las que le faltan se suman; desde ahí, solo las nuevas de cada versión.
 fn library_v5_to_v6(tx: &Transaction) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE base_parts_received (part_number TEXT PRIMARY KEY);")
+}
+
+/// Nombre de cada parte, aparte del número (Martin, 2026-12-15). Las partes de
+/// la base que la biblioteca ya tiene reciben el suyo; en las demás queda vacío
+/// y se las sigue reconociendo por lo que tenían en el número de parte.
+fn library_v6_to_v7(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch("ALTER TABLE parts ADD COLUMN name TEXT;")?;
+    let numbers: Vec<String> = tx
+        .prepare("SELECT DISTINCT part_number FROM parts")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for number in numbers {
+        if let Some(name) = crate::base_library::base_name(&number) {
+            tx.execute(
+                "UPDATE parts SET name = ?1 WHERE part_number = ?2",
+                [name, &number],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Solo para la migración de base (los archivos de la versión 0 vienen en
@@ -719,6 +740,7 @@ mod tests {
     const LIBRARY_SCHEMA_V4: &str = include_str!("../schema/history/library.v4.sql");
     const LIBRARY_SCHEMA_V3: &str = include_str!("../schema/history/library.v3.sql");
     const LIBRARY_SCHEMA_V5: &str = include_str!("../schema/history/library.v5.sql");
+    const LIBRARY_SCHEMA_V6: &str = include_str!("../schema/history/library.v6.sql");
 
     /// Un proyecto como los que había antes del versionado: el esquema de
     /// octubre (con `format_version`, sin nombre de splice ni redondeo) y versión 0.
@@ -1236,6 +1258,37 @@ mod tests {
         assert_eq!(library.connector_defs.len(), 1);
         drop(conn);
         for p in [format!("{path}.v5.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v6_library_names_its_base_parts_and_leaves_the_others() {
+        let path = temp_path("v6-library.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(LIBRARY_SCHEMA_V6).unwrap();
+        conn.execute_batch(
+            "INSERT INTO parts (id, part_number, category, purchase_unit, price_usd) VALUES
+               (1, 'DT06-2S', 'connector', 'unit', 2.5),
+               (2, 'MS3470L24-61S', 'connector', 'unit', NULL),
+               (3, 'Customer dash', 'connector', 'unit', NULL);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        drop(conn);
+
+        let conn = open_library(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), LIBRARY.version());
+        let parts = crate::model::library::load(&conn).unwrap().parts;
+        assert_eq!(parts[0].label(), "DT 2-way female");
+        assert_eq!(parts[0].part_number, "DT06-2S");
+        assert_eq!(parts[0].price_usd, Some(2.5));
+        // Con un número que la base usó antes, también.
+        assert_eq!(parts[1].label(), "MIL-26482 61-way female receptacle");
+        assert_eq!(parts[2].name, None);
+        assert_eq!(parts[2].label(), "Customer dash");
+        drop(conn);
+        for p in [format!("{path}.v6.bak"), path] {
             let _ = std::fs::remove_file(p);
         }
     }

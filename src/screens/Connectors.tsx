@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ConnectorInstance, ProjectData, Selection, WireInstance } from "../model/project";
 import type { CostReport, GaugeFacts, PinDestinations } from "../model/calc";
-import { partLabel, type Library } from "../model/library";
+import { partLabel, partNameAndNumber, type Library } from "../model/library";
+import { PartSelect } from "../components/PartSelect";
 import { TrashIcon } from "../components/icons";
 import {
   BLANK_END,
@@ -57,7 +58,7 @@ export default function Connectors({ project, setProject, library, selection, on
 
   const connector = project.connector_instances.find((c) => c.id === currentId) ?? project.connector_instances[0] ?? null;
   const visible = project.connector_instances.filter((c) =>
-    [c.short_id, c.name, partLabel(library, c.library_part_id)].join(" ").toLowerCase().includes(search.toLowerCase()),
+    [c.short_id, c.name, partNameAndNumber(library, c.library_part_id)].join(" ").toLowerCase().includes(search.toLowerCase()),
   );
 
   function apply(result: ProjectData | string) {
@@ -250,19 +251,13 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
         {(c.termination === "boot_straight" || c.termination === "boot_90") && (
           <label className="cn-field">
             <span className="field-label">Boot</span>
-            <select value={c.termination_library_part_id ?? ""} onChange={(e) => set({ termination_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}>
-              <option value="">—</option>
-              {library.accessory_defs.map((ad) => <option key={ad.part_id} value={ad.part_id}>{partLabel(library, ad.part_id)}</option>)}
-            </select>
+            <PartSelect library={library} defs={library.accessory_defs} value={c.termination_library_part_id} empty="—" onChange={(id) => set({ termination_library_part_id: id })} />
           </label>
         )}
         {c.termination === "adhesive_heatshrink" && (
           <label className="cn-field">
             <span className="field-label">Covering</span>
-            <select value={c.termination_library_part_id ?? ""} onChange={(e) => set({ termination_library_part_id: e.currentTarget.value ? Number(e.currentTarget.value) : null })}>
-              <option value="">—</option>
-              {library.covering_defs.map((cd) => <option key={cd.part_id} value={cd.part_id}>{partLabel(library, cd.part_id)}</option>)}
-            </select>
+            <PartSelect library={library} defs={library.covering_defs} value={c.termination_library_part_id} empty="—" onChange={(id) => set({ termination_library_part_id: id })} />
           </label>
         )}
         <div className="cn-field">

@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { partLabel, partName, type ConnectorDef, type DeviceDef, type DeviceDefConnector, type Library, type Part } from "../../model/library";
+import { partLabel, partName, type DeviceDef, type DeviceDefConnector, type Library, type Part } from "../../model/library";
 import milStd1560 from "../../data/mil-std-1560.json";
 import { connectorFace, type MilArrangements } from "../../logic/connectorFace";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
 import { applyPaste, devicePinRows, nextDeviceId, setDevicePin } from "../../logic/devicePins";
 import { addPart, removePart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { PastePinout } from "./PastePinout";
-import { matchesSearch, NewPart, numberOrNull, PartNameField, partSearchFields, scrollIntoList, type TabProps } from "./shared";
+import { libraryPartText, searchParts } from "../../logic/partSearch";
+import { PartSelect } from "../../components/PartSelect";
+import { NewPart, numberOrNull, PartNameField, scrollIntoList, type TabProps } from "./shared";
 
 /**
  * Dispositivos (PDM, ECU, volante del cliente…): lista + ficha, como
@@ -23,7 +25,7 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
     const part = partById(dd.part_id);
     return part ? [{ dd, part }] : [];
   });
-  const visible = rows.filter(({ part }) => matchesSearch(search, partSearchFields(part)));
+  const visible = searchParts(rows, search, ({ part }) => libraryPartText(part));
   const selected = rows.find((r) => r.dd.part_id === selectedId) ?? visible[0] ?? null;
 
   function deleteDevice(partId: number) {
@@ -40,7 +42,7 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
             what="device"
             library={library}
             setLibrary={setLibrary}
-            make={(name) => addPart(library, "device", name, "device_defs", (partId) => ({ part_id: partId, connectors: [] }))}
+            make={(naming) => addPart(library, "device", naming, "device_defs", (partId) => ({ part_id: partId, connectors: [] }))}
             onAdded={(part) => {
               setSelectedId(part.id);
               setSearch("");
@@ -95,10 +97,6 @@ function pinCount(library: Library, dd: DeviceDef): { named: number; total: numb
     named += rows.filter((r) => r.name).length;
   }
   return { named, total };
-}
-
-function housingLabel(library: Library, cd: ConnectorDef): string {
-  return `${partLabel(library, cd.part_id)} · ${cd.cavities.length}-way ${cd.gender}`;
 }
 
 function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
@@ -196,9 +194,13 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
             </label>
             <label className="dev-housing">
               <span className="field-label">Harness-side housing (what you buy)</span>
-              <select value={connector.connector_def_id} onChange={(e) => setConnector({ ...connector, connector_def_id: Number(e.currentTarget.value) })}>
-                {library.connector_defs.map((cd) => <option key={cd.part_id} value={cd.part_id}>{housingLabel(library, cd)}</option>)}
-              </select>
+              <PartSelect
+                library={library}
+                defs={library.connector_defs}
+                value={connector.connector_def_id}
+                detail={(cd) => `${cd.cavities.length}-way ${cd.gender}`}
+                onChange={(id) => id !== null && setConnector({ ...connector, connector_def_id: id })}
+              />
             </label>
             <button onClick={() => setPasting(!pasting)} aria-pressed={pasting}>Paste pinout…</button>
             <button className="lib-delete" onClick={() => removeConnector(connector.id)}>Delete connector</button>

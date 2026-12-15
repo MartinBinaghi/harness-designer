@@ -13,7 +13,10 @@ export type PartCategory =
 
 export interface Part {
   id: number;
+  /** Número de parte del fabricante, para comprarla (puede quedar vacío). */
   part_number: string;
+  /** Con lo que se la busca y se la elige; sin nombre, se usa el número. */
+  name: string | null;
   manufacturer: string | null;
   description: string | null;
   category: PartCategory;
@@ -207,6 +210,10 @@ export function emptyLibrary(): Library {
 export interface ConnectorChoice {
   key: string;
   label: string;
+  /** El número de parte de la carcasa, si no es ya el `label`. */
+  partNumber: string | null;
+  /** Otros textos por los que encontrarla si ningún nombre coincide. */
+  searchTexts: (string | null)[];
   partId: number;
   deviceConnectorId: number | null;
 }
@@ -215,10 +222,14 @@ export const choiceKey = (partId: number, deviceConnectorId: number | null) =>
   deviceConnectorId != null ? `d${deviceConnectorId}` : `c${partId}`;
 
 export function connectorChoices(library: Library): ConnectorChoice[] {
+  const parts = new Map(library.parts.map((p) => [p.id, p]));
+  const texts = (id: number) => [parts.get(id)?.manufacturer ?? null, parts.get(id)?.description ?? null];
   const devices = library.device_defs.flatMap((dd) =>
     dd.connectors.map((dc) => ({
       key: choiceKey(dc.connector_def_id, dc.id),
       label: `${partLabel(library, dd.part_id)} · ${dc.label}`,
+      partNumber: null,
+      searchTexts: [parts.get(dd.part_id)?.part_number ?? null, ...texts(dd.part_id)],
       partId: dc.connector_def_id,
       deviceConnectorId: dc.id,
     })),
@@ -228,6 +239,8 @@ export function connectorChoices(library: Library): ConnectorChoice[] {
     .map((cd) => ({
       key: choiceKey(cd.part_id, null),
       label: partLabel(library, cd.part_id),
+      partNumber: partNumberBeside(parts.get(cd.part_id)),
+      searchTexts: texts(cd.part_id),
       partId: cd.part_id,
       deviceConnectorId: null,
     }))
@@ -250,12 +263,18 @@ export function devicePinName(library: Library, deviceConnectorId: number | null
 }
 
 /**
- * Cómo se reconoce una parte: por su número de parte o nombre; si no tiene, por
- * su descripción. La misma regla que `Part::label` en el núcleo (los dos lados
+ * Cómo se reconoce una parte: por su nombre; si no tiene, por su número de
+ * parte, y si tampoco, por su descripción. La misma regla que `Part::label` en el núcleo (los dos lados
  * se prueban con `tests/name-cases.json`).
  */
-export function partName(part: Pick<Part, "id" | "part_number" | "description">): string {
-  return part.part_number.trim() || part.description?.trim() || `unnamed part #${part.id}`;
+export function partName(part: Pick<Part, "id" | "name" | "part_number" | "description">): string {
+  return part.name?.trim() || part.part_number.trim() || part.description?.trim() || `unnamed part #${part.id}`;
+}
+
+/** Su número de parte, cuando no es ya lo que se muestra como nombre. */
+export function partNumberBeside(part: Part | undefined): string | null {
+  const number = part?.part_number.trim();
+  return part && number && number !== partName(part) ? number : null;
 }
 
 /** Nombre de la parte para mostrar en listas y selects ("—" si no hay parte). */
@@ -263,4 +282,10 @@ export function partLabel(library: Library, partId: number | null | undefined): 
   if (partId == null) return "—";
   const part = library.parts.find((p) => p.id === partId);
   return part ? partName(part) : `#${partId} (not in library)`;
+}
+
+/** Nombre y número ("DT 2-way female · DT06-2S"), donde hace falta saber exactamente cuál es: hojas y compras. */
+export function partNameAndNumber(library: Library, partId: number | null | undefined): string {
+  const number = partNumberBeside(library.parts.find((p) => p.id === partId));
+  return [partLabel(library, partId), number].filter(Boolean).join(" · ");
 }

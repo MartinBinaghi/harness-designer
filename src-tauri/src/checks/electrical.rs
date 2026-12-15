@@ -494,6 +494,7 @@ mod tests {
         library.parts.push(crate::model::library::Part {
             id: 100,
             part_number: "M22759/32-22".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "wire".into(),
@@ -717,6 +718,7 @@ mod tests {
         library.parts.push(crate::model::library::Part {
             id: contact,
             part_number: "0462-201-20141".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "contact".into(),

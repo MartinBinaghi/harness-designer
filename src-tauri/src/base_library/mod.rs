@@ -13,6 +13,7 @@
 mod build;
 mod catalog;
 mod merge;
+mod names;
 #[cfg(test)]
 mod test_fixtures;
 
@@ -20,3 +21,4 @@ mod test_fixtures;
 #[cfg(test)]
 pub use build::base_library;
 pub use merge::{add_new_base_parts, merge_base_library};
+pub use names::base_name;

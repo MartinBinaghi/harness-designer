@@ -33,7 +33,7 @@ pub fn add_new_base_parts(library: &Library) -> (Library, Vec<String>) {
 }
 
 /// El número de parte y los que tuvo antes.
-fn known_numbers(part_number: &str) -> impl Iterator<Item = &str> {
+pub(super) fn known_numbers(part_number: &str) -> impl Iterator<Item = &str> {
     std::iter::once(part_number).chain(
         PREVIOUS_NUMBERS
             .iter()
@@ -116,10 +116,16 @@ fn merge(library: &Library, everything: bool) -> (Library, Vec<String>) {
             existing.seal_plug_part_id = map(def.seal_plug_part_id);
         }
     }
-    // Datos eléctricos (corriente máxima, resistencia) de partes que ya estaban,
+    // Nombre y datos eléctricos (corriente máxima, resistencia) de partes que ya estaban,
     // cargadas antes de que la base los tuviera: con el botón, se completan si
     // están vacíos.
     if everything {
+        for part in &base.parts {
+            let id = id_map[&part.id];
+            if let Some(existing) = merged.parts.iter_mut().find(|p| p.id == id) {
+                existing.name = existing.name.take().or_else(|| part.name.clone());
+            }
+        }
         for def in &base.contact_defs {
             if let Some(existing) = merged
                 .contact_defs
@@ -273,6 +279,7 @@ mod tests {
         library.parts.push(Part {
             id: 50,
             part_number: "DTM06-6S".into(),
+            name: None,
             manufacturer: Some("my supplier".into()),
             description: None,
             category: "connector".into(),
@@ -295,6 +302,11 @@ mod tests {
         assert_eq!(
             once.parts.iter().find(|p| p.id == 50).unwrap().price_usd,
             Some(3.0)
+        );
+        // Se completa su nombre, que estaba vacío.
+        assert_eq!(
+            once.parts.iter().find(|p| p.id == 50).unwrap().label(),
+            "DTM 6-way female"
         );
         // La contraparte nueva apunta al id existente.
         assert_eq!(def_by_pn(&once, "DTM04-6P").counterpart_id, Some(50));
@@ -439,6 +451,7 @@ mod tests {
         old.parts.push(Part {
             id: 93,
             part_number: "CAN TWISTED PAIR 22 AWG".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "wire".into(),

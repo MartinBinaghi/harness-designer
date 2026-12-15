@@ -1,8 +1,9 @@
 import { choiceKey, connectorChoices, partLabel, type ConnectorChoice, type Library } from "../model/library";
+import { SearchSelect } from "./SearchSelect";
 
 /**
  * Parte de un conector del proyecto: los conectores de dispositivos (PDM30 · A,
- * con los nombres de sus pines) y las carcasas de la biblioteca.
+ * con los nombres de sus pines) y las carcasas de la biblioteca, por su nombre.
  */
 export function ConnectorPartSelect({ library, partId, deviceConnectorId, onChange, placeholder, className }: {
   library: Library;
@@ -13,22 +14,23 @@ export function ConnectorPartSelect({ library, partId, deviceConnectorId, onChan
   className?: string;
 }) {
   const choices = connectorChoices(library);
-  const value = partId == null ? "" : choiceKey(partId, deviceConnectorId);
-  const group = (devices: boolean) =>
-    choices.filter((c) => (c.deviceConnectorId != null) === devices).map((c) => <option key={c.key} value={c.key}>{c.label}</option>);
   return (
-    <select
+    <SearchSelect
       className={className}
-      value={value}
-      onChange={(e) => {
-        const choice = choices.find((c) => c.key === e.currentTarget.value);
+      value={partId == null ? null : choiceKey(partId, deviceConnectorId)}
+      options={choices.map((c) => ({
+        value: c.key,
+        label: c.label,
+        detail: c.partNumber ?? undefined,
+        group: c.deviceConnectorId != null ? "Device connectors" : "Connectors",
+        fallback: c.searchTexts,
+      }))}
+      onChange={(key) => {
+        const choice = choices.find((c) => c.key === key);
         if (choice) onChange(choice);
       }}
-    >
-      {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {value && !choices.some((c) => c.key === value) && <option value={value}>{partLabel(library, partId)} (missing)</option>}
-      {library.device_defs.length > 0 && <optgroup label="Device connectors">{group(true)}</optgroup>}
-      <optgroup label="Connectors">{group(false)}</optgroup>
-    </select>
+      placeholder={placeholder}
+      missing={`${partLabel(library, partId)} (missing)`}
+    />
   );
 }

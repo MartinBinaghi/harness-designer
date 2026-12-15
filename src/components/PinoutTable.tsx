@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { ConnectorInstance, ProjectData } from "../model/project";
-import { partLabel, type Library } from "../model/library";
+import { partLabel, partNumberBeside, type Library } from "../model/library";
 import type { PinDestinations } from "../model/calc";
 import { paginatePinout, pinoutRows, pinoutViewMm, type PinRow } from "../logic/sheets";
 import { connectorFace } from "../logic/connectorFace";
@@ -156,10 +156,14 @@ function ViewCell({ project, library, connector: c, rows, rowSpan, notesOnly }: 
 
 function PartCell({ connector, library, rowSpan }: { connector: ConnectorInstance; library: Library; rowSpan?: number }) {
   const def = library.connector_defs.find((d) => d.part_id === connector.library_part_id);
+  const part = library.parts.find((p) => p.id === connector.library_part_id);
+  const label = partLabel(library, connector.library_part_id);
+  // El nombre y, más chico, el número; sin nombre, qué es y su número (Martin, 2026-12-15).
+  const named = !!part?.name?.trim();
   return (
     <td rowSpan={rowSpan} className="pinout-connector">
-      {def ? `${def.series ?? ""} ${def.cavities.length} vías ${GENDER_ES[def.gender]}`.trim() : ""}
-      <span className="pinout-pn">{partLabel(library, connector.library_part_id)}</span>
+      {named || !def ? label : `${def.series ?? ""} ${def.cavities.length} vías ${GENDER_ES[def.gender]}`.trim()}
+      {(named ? partNumberBeside(part) : def && label) && <span className="pinout-pn">{named ? partNumberBeside(part) : label}</span>}
     </td>
   );
 }

@@ -343,6 +343,7 @@ fn part(
     Part {
         id,
         part_number: part_number.into(),
+        name: None,
         manufacturer: None,
         description: None,
         category: category.into(),

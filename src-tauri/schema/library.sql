@@ -5,6 +5,8 @@
 CREATE TABLE IF NOT EXISTS parts (
     id              INTEGER PRIMARY KEY,
     part_number     TEXT NOT NULL,
+    -- Con lo que se la busca y se la elige; sin nombre, se usa el número de parte.
+    name            TEXT,
     manufacturer    TEXT,
     description     TEXT,
     category        TEXT NOT NULL CHECK (category IN (

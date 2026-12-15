@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ProjectData } from "../model/project";
 import type { AssemblyBranch, AssemblyOutlet } from "../logic/sheets";
-import { partLabel, type Library } from "../model/library";
+import { partNameAndNumber, type Library } from "../model/library";
 import { connectorName } from "../logic/names";
 
 /**
@@ -199,7 +199,7 @@ function hubTexts(project: ProjectData, library: Library, branch: AssemblyBranch
   const node = project.nodes.find((n) => n.id === branch.nodeId);
   const termination =
     node?.termination && node.termination !== "none"
-      ? [TERMINATION[node.termination], node.termination_library_part_id != null ? partLabel(library, node.termination_library_part_id) : null].filter(Boolean).join(" ")
+      ? [TERMINATION[node.termination], node.termination_library_part_id != null ? partNameAndNumber(library, node.termination_library_part_id) : null].filter(Boolean).join(" ")
       : null;
   return { termination, distance: branch.num !== 0 ? distanceText(distances, branch.nodeId, mainId) : null };
 }

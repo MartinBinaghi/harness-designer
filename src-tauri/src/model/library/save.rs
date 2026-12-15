@@ -149,11 +149,12 @@ fn write_parts(tx: &Transaction, library: &Library, only: Option<&HashSet<i64>>)
             continue;
         }
         tx.execute(
-            "INSERT INTO parts (id, part_number, manufacturer, description, category, purchase_unit, qty_per_pack, price_usd, price_date)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO parts (id, part_number, name, manufacturer, description, category, purchase_unit, qty_per_pack, price_usd, price_date)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 part.id,
                 part.part_number,
+                part.name,
                 part.manufacturer,
                 part.description,
                 part.category,
@@ -399,6 +400,7 @@ mod tests {
                 Part {
                     id: 1,
                     part_number: "MS3476L20-41P".into(),
+                    name: None,
                     manufacturer: Some("Amphenol".into()),
                     description: None,
                     category: "connector".into(),
@@ -410,6 +412,7 @@ mod tests {
                 Part {
                     id: 2,
                     part_number: "PDM30".into(),
+                    name: None,
                     manufacturer: Some("MoTeC".into()),
                     description: None,
                     category: "device".into(),
@@ -421,6 +424,7 @@ mod tests {
                 Part {
                     id: 3,
                     part_number: "M22759/32-22-2C".into(),
+                    name: None,
                     manufacturer: None,
                     description: Some("Par trenzado".into()),
                     category: "wire".into(),
@@ -432,6 +436,7 @@ mod tests {
                 Part {
                     id: 4,
                     part_number: "RNF-100-3/8".into(),
+                    name: None,
                     manufacturer: Some("Raychem".into()),
                     description: None,
                     category: "covering".into(),
@@ -443,6 +448,7 @@ mod tests {
                 Part {
                     id: 5,
                     part_number: "AMP-BOOT-20-S".into(),
+                    name: None,
                     manufacturer: Some("TE".into()),
                     description: None,
                     category: "accessory".into(),
@@ -454,6 +460,7 @@ mod tests {
                 Part {
                     id: 6,
                     part_number: "RAYCHEM-TMOLD-1".into(),
+                    name: None,
                     manufacturer: Some("Raychem".into()),
                     description: None,
                     category: "accessory".into(),
@@ -610,6 +617,7 @@ mod tests {
         after.parts.push(Part {
             id: new_id,
             part_number: "NEW-1".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "splice".into(),

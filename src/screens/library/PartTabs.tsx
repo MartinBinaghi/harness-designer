@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { AccessoryDef, AccessoryDefConnectorMatch, ComponentDef, ContactDef, CoveringDef, SealPlugDef, SpliceDef, TMoldDef, TMoldLeg, WireDef } from "../../model/library";
 import { TrashIcon } from "../../components/icons";
 import { addPart, removePart, updatePart, updateSubtype } from "../../logic/libraryEdit";
-import { FilterBar, matchesSearch, NewPart, partSearchFields, PartFields, type TabProps } from "./shared";
+import { libraryPartText, searchParts } from "../../logic/partSearch";
+import { FilterBar, NewPart, PartFields, type TabProps } from "./shared";
 import { OptionalNumberInput } from "../../components/OptionalNumberInput";
 
 /**
@@ -15,11 +16,7 @@ export function ContactDefsTab({ library, setLibrary, partById }: TabProps) {
   const [search, setSearch] = useState("");
   const [genderFilter, setGenderFilter] = useState("");
 
-  const visible = library.contact_defs.filter((cd) => {
-    if (genderFilter && cd.gender !== genderFilter) return false;
-    const part = partById(cd.part_id);
-    return matchesSearch(search, [...partSearchFields(part), cd.contact_size]);
-  });
+  const visible = searchParts(library.contact_defs.filter((cd) => !genderFilter || cd.gender === genderFilter), search, (cd) => libraryPartText(partById(cd.part_id), cd.contact_size));
 
   return (
     <section>
@@ -29,8 +26,8 @@ export function ContactDefsTab({ library, setLibrary, partById }: TabProps) {
             what="contact"
             library={library}
             setLibrary={setLibrary}
-            make={(name) =>
-              addPart(library, "contact", name, "contact_defs", (partId) => ({
+            make={(naming) =>
+              addPart(library, "contact", naming, "contact_defs", (partId) => ({
                 part_id: partId,
                 gender: "male",
                 contact_size: "",
@@ -47,7 +44,7 @@ export function ContactDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer, size…"
+        placeholder="Search name, manufacturer, size…"
         count={visible.length}
         total={library.contact_defs.length}
       >
@@ -59,7 +56,7 @@ export function ContactDefsTab({ library, setLibrary, partById }: TabProps) {
       </FilterBar>
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Gender</th><th>Contact size</th><th>Min. gauge</th><th>Max. gauge</th><th title="Maximum continuous current of the contact, from the manufacturer">Max. A</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Gender</th><th>Contact size</th><th>Min. gauge</th><th>Max. gauge</th><th title="Maximum continuous current of the contact, from the manufacturer">Max. A</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((cd) => {
@@ -97,10 +94,7 @@ export function ContactDefsTab({ library, setLibrary, partById }: TabProps) {
 export function SealPlugDefsTab({ library, setLibrary, partById }: TabProps) {
   const [search, setSearch] = useState("");
 
-  const visible = library.seal_plug_defs.filter((sp) => {
-    const part = partById(sp.part_id);
-    return matchesSearch(search, [...partSearchFields(part), sp.contact_size]);
-  });
+  const visible = searchParts(library.seal_plug_defs, search, (sp) => libraryPartText(partById(sp.part_id), sp.contact_size));
 
   return (
     <section>
@@ -110,19 +104,19 @@ export function SealPlugDefsTab({ library, setLibrary, partById }: TabProps) {
             what="seal plug"
             library={library}
             setLibrary={setLibrary}
-            make={(name) => addPart(library, "seal_plug", name, "seal_plug_defs", (partId) => ({ part_id: partId, contact_size: "" }))}
+            make={(naming) => addPart(library, "seal_plug", naming, "seal_plug_defs", (partId) => ({ part_id: partId, contact_size: "" }))}
             onAdded={() => setSearch("")}
           />
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer, size…"
+        placeholder="Search name, manufacturer, size…"
         count={visible.length}
         total={library.seal_plug_defs.length}
       />
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Contact size</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Contact size</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((sp) => {
@@ -164,11 +158,7 @@ export function WireDefsTab({ library, setLibrary, partById }: TabProps) {
   const [gaugeFilter, setGaugeFilter] = useState("");
   const gauges = Array.from(new Set(library.wire_defs.map((wd) => wd.gauge))).sort();
 
-  const visible = library.wire_defs.filter((wd) => {
-    if (gaugeFilter && wd.gauge !== gaugeFilter) return false;
-    const part = partById(wd.part_id);
-    return matchesSearch(search, [...partSearchFields(part), wd.gauge, wd.spec, wd.color]);
-  });
+  const visible = searchParts(library.wire_defs.filter((wd) => !gaugeFilter || wd.gauge === gaugeFilter), search, (wd) => libraryPartText(partById(wd.part_id), wd.gauge, wd.spec, wd.color));
 
   return (
     <section>
@@ -178,8 +168,8 @@ export function WireDefsTab({ library, setLibrary, partById }: TabProps) {
             what="wire"
             library={library}
             setLibrary={setLibrary}
-            make={(name) =>
-              addPart(library, "wire", name, "wire_defs", (partId) => ({
+            make={(naming) =>
+              addPart(library, "wire", naming, "wire_defs", (partId) => ({
                 part_id: partId,
                 gauge: "",
                 spec: null,
@@ -200,7 +190,7 @@ export function WireDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer, spec, color…"
+        placeholder="Search name, manufacturer, spec, color…"
         count={visible.length}
         total={library.wire_defs.length}
       >
@@ -212,7 +202,7 @@ export function WireDefsTab({ library, setLibrary, partById }: TabProps) {
       <table>
         <thead>
           <tr>
-            <th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Gauge</th><th>Spec</th><th>Color</th><th>OD (mm)</th><th>Cut margin %</th>
+            <th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Gauge</th><th>Spec</th><th>Color</th><th>OD (mm)</th><th>Cut margin %</th>
             <th title="Current of a single wire in free air, 40 °C ambient and 60 °C rise, per conductor (the base library uses Raychem's). The capacity where it runs is worked out from the bundle and the harness ambient.">Free air A</th>
             <th title="Maximum temperature the wire takes (°C; 150 for M22759/32)">Max. °C</th>
             <th title="Conductor resistance at 20 °C, per conductor">mΩ/m</th>
@@ -280,10 +270,7 @@ export function WireDefsTab({ library, setLibrary, partById }: TabProps) {
 export function SpliceDefsTab({ library, setLibrary, partById }: TabProps) {
   const [search, setSearch] = useState("");
 
-  const visible = library.splice_defs.filter((sd) => {
-    const part = partById(sd.part_id);
-    return matchesSearch(search, partSearchFields(part));
-  });
+  const visible = searchParts(library.splice_defs, search, (sd) => libraryPartText(partById(sd.part_id)));
 
   return (
     <section>
@@ -293,19 +280,19 @@ export function SpliceDefsTab({ library, setLibrary, partById }: TabProps) {
             what="splice"
             library={library}
             setLibrary={setLibrary}
-            make={(name) => addPart(library, "splice", name, "splice_defs", (partId) => ({ part_id: partId, gauge_min: null, gauge_max: null, max_wires: 2 }))}
+            make={(naming) => addPart(library, "splice", naming, "splice_defs", (partId) => ({ part_id: partId, gauge_min: null, gauge_max: null, max_wires: 2 }))}
             onAdded={() => setSearch("")}
           />
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer…"
+        placeholder="Search name, manufacturer…"
         count={visible.length}
         total={library.splice_defs.length}
       />
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Min. gauge</th><th>Max. gauge</th><th>Max. wires</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Min. gauge</th><th>Max. gauge</th><th>Max. wires</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((sd) => {
@@ -342,11 +329,7 @@ export function ComponentDefsTab({ library, setLibrary, partById }: TabProps) {
   const [typeFilter, setTypeFilter] = useState("");
   const types = Array.from(new Set(library.component_defs.map((cd) => cd.component_type).filter(Boolean))).sort();
 
-  const visible = library.component_defs.filter((cd) => {
-    if (typeFilter && cd.component_type !== typeFilter) return false;
-    const part = partById(cd.part_id);
-    return matchesSearch(search, [...partSearchFields(part), cd.component_type, cd.value, cd.package]);
-  });
+  const visible = searchParts(library.component_defs.filter((cd) => !typeFilter || cd.component_type === typeFilter), search, (cd) => libraryPartText(partById(cd.part_id), cd.component_type, cd.value, cd.package));
 
   return (
     <section>
@@ -356,7 +339,7 @@ export function ComponentDefsTab({ library, setLibrary, partById }: TabProps) {
             what="component"
             library={library}
             setLibrary={setLibrary}
-            make={(name) => addPart(library, "component", name, "component_defs", (partId) => ({ part_id: partId, component_type: "", value: null, package: null }))}
+            make={(naming) => addPart(library, "component", naming, "component_defs", (partId) => ({ part_id: partId, component_type: "", value: null, package: null }))}
             onAdded={() => {
               setSearch("");
               setTypeFilter("");
@@ -365,7 +348,7 @@ export function ComponentDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer, value…"
+        placeholder="Search name, manufacturer, value…"
         count={visible.length}
         total={library.component_defs.length}
       >
@@ -376,7 +359,7 @@ export function ComponentDefsTab({ library, setLibrary, partById }: TabProps) {
       </FilterBar>
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Type</th><th>Value</th><th>Package</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Type</th><th>Value</th><th>Package</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((cd) => {
@@ -405,10 +388,7 @@ export function ComponentDefsTab({ library, setLibrary, partById }: TabProps) {
 export function CoveringDefsTab({ library, setLibrary, partById }: TabProps) {
   const [search, setSearch] = useState("");
 
-  const visible = library.covering_defs.filter((cd) => {
-    const part = partById(cd.part_id);
-    return matchesSearch(search, partSearchFields(part));
-  });
+  const visible = searchParts(library.covering_defs, search, (cd) => libraryPartText(partById(cd.part_id)));
 
   return (
     <section>
@@ -418,8 +398,8 @@ export function CoveringDefsTab({ library, setLibrary, partById }: TabProps) {
             what="covering"
             library={library}
             setLibrary={setLibrary}
-            make={(name) =>
-              addPart(library, "covering", name, "covering_defs", (partId) => ({
+            make={(naming) =>
+              addPart(library, "covering", naming, "covering_defs", (partId) => ({
                 part_id: partId,
                 supplied_diameter_mm: 5,
                 shrunk_diameter_mm: 2.5,
@@ -432,13 +412,13 @@ export function CoveringDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer…"
+        placeholder="Search name, manufacturer…"
         count={visible.length}
         total={library.covering_defs.length}
       />
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Supplied (mm)</th><th>Shrunk (mm)</th><th>Wall (mm)</th><th>Adhesive</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Supplied (mm)</th><th>Shrunk (mm)</th><th>Wall (mm)</th><th>Adhesive</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((cd) => {
@@ -483,10 +463,7 @@ function parseMatchesText(text: string): AccessoryDefConnectorMatch[] {
 export function AccessoryDefsTab({ library, setLibrary, partById }: TabProps) {
   const [search, setSearch] = useState("");
 
-  const visible = library.accessory_defs.filter((ad) => {
-    const part = partById(ad.part_id);
-    return matchesSearch(search, [...partSearchFields(part), matchesText(ad.compatible_connectors)]);
-  });
+  const visible = searchParts(library.accessory_defs, search, (ad) => libraryPartText(partById(ad.part_id), matchesText(ad.compatible_connectors)));
 
   return (
     <section>
@@ -496,8 +473,8 @@ export function AccessoryDefsTab({ library, setLibrary, partById }: TabProps) {
             what="boot"
             library={library}
             setLibrary={setLibrary}
-            make={(name) =>
-              addPart(library, "accessory", name, "accessory_defs", (partId) => ({
+            make={(naming) =>
+              addPart(library, "accessory", naming, "accessory_defs", (partId) => ({
                 part_id: partId,
                 orientation: "straight",
                 cable_side_min_diameter_mm: 3,
@@ -512,13 +489,13 @@ export function AccessoryDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer, series…"
+        placeholder="Search name, manufacturer, series…"
         count={visible.length}
         total={library.accessory_defs.length}
       />
       <table>
         <thead>
-          <tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Orientation</th><th>Cable min (mm)</th><th>Cable max (mm)</th><th>Leg (mm)</th><th>Overlap (mm)</th><th>Compatible (series:shell, …)</th><th></th></tr>
+          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Orientation</th><th>Cable min (mm)</th><th>Cable max (mm)</th><th>Leg (mm)</th><th>Overlap (mm)</th><th>Compatible (series:shell, …)</th><th></th></tr>
         </thead>
         <tbody>
           {visible.map((ad) => {
@@ -566,10 +543,7 @@ export function TMoldDefsTab({ library, setLibrary, partById }: TabProps) {
     updateTd(td.part_id, { legs: td.legs.map((leg, i) => (i === index ? { ...leg, ...patch } : leg)) });
   }
 
-  const visible = library.t_mold_defs.filter((td) => {
-    const part = partById(td.part_id);
-    return matchesSearch(search, partSearchFields(part));
-  });
+  const visible = searchParts(library.t_mold_defs, search, (td) => libraryPartText(partById(td.part_id)));
 
   return (
     <section>
@@ -583,8 +557,8 @@ export function TMoldDefsTab({ library, setLibrary, partById }: TabProps) {
             what="T-mold"
             library={library}
             setLibrary={setLibrary}
-            make={(name) =>
-              addPart(library, "accessory", name, "t_mold_defs", (partId) => ({
+            make={(naming) =>
+              addPart(library, "accessory", naming, "t_mold_defs", (partId) => ({
                 part_id: partId,
                 overlap_mm: 20,
                 legs: [blankLeg(), blankLeg(), blankLeg()],
@@ -595,7 +569,7 @@ export function TMoldDefsTab({ library, setLibrary, partById }: TabProps) {
         }
         search={search}
         setSearch={setSearch}
-        placeholder="Search part number, name, manufacturer…"
+        placeholder="Search name, manufacturer…"
         count={visible.length}
         total={library.t_mold_defs.length}
       />
@@ -605,7 +579,7 @@ export function TMoldDefsTab({ library, setLibrary, partById }: TabProps) {
         return (
           <div key={td.part_id} className="query-result" style={{ marginBottom: "1rem" }}>
             <table>
-              <thead><tr><th>Part number / name</th><th>Manufacturer</th><th>USD</th><th>Overlap (mm)</th><th></th></tr></thead>
+              <thead><tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Overlap (mm)</th><th></th></tr></thead>
               <tbody>
                 <tr>
                   <PartFields part={part} onChange={(patch) => setLibrary(updatePart(library, part.id, patch))} />

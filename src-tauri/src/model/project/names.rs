@@ -60,6 +60,8 @@ mod tests {
     struct Case {
         kind: String,
         name: String,
+        /// Solo las partes: además del nombre, su número de parte.
+        part_number: Option<String>,
         short_id: String,
         cavity_id: Option<String>,
         description: Option<String>,
@@ -124,7 +126,8 @@ mod tests {
                 .to_string(),
                 "part" => crate::model::library::Part {
                     id: c.short_id.parse().unwrap(),
-                    part_number: c.name.clone(),
+                    part_number: c.part_number.clone().unwrap_or_default(),
+                    name: Some(c.name.clone()),
                     manufacturer: None,
                     description: c.description.clone(),
                     category: "connector".into(),

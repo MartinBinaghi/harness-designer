@@ -1,5 +1,5 @@
 import type { ProjectData, Selection } from "../model/project";
-import { partLabel, type Library } from "../model/library";
+import { partNameAndNumber, type Library } from "../model/library";
 import type { CostReport } from "../model/calc";
 import { endLabel } from "../logic/projectEdit";
 import { connectorName, spliceName } from "../logic/names";
@@ -31,10 +31,6 @@ export default function Costs({ project, library, selection, onSelect, report }:
 
   /** Breakout con boot recto (el resto de los que llegan acá llevan molde en T). */
   const isBoot = (b: { node_id: number }) => project!.nodes.find((n) => n.id === b.node_id)?.termination === "boot_straight";
-
-  function libraryPartNumber(id: number): string {
-    return partLabel(library, id);
-  }
 
   function connectorLabel(id: number): string {
     const c = project!.connector_instances.find((x) => x.id === id);
@@ -99,13 +95,14 @@ export default function Costs({ project, library, selection, onSelect, report }:
             </p>
             <table>
               <thead>
-                <tr><th>Category</th><th>Part</th><th>Needed</th><th>Spare</th><th>Unit</th><th>To buy</th><th>Unit price</th><th>Subtotal</th><th>Price date</th></tr>
+                <tr><th>Category</th><th>Part</th><th>Part number</th><th>Needed</th><th>Spare</th><th>Unit</th><th>To buy</th><th>Unit price</th><th>Subtotal</th><th>Price date</th></tr>
               </thead>
               <tbody>
                 {report.bom.map((row) => (
                   <tr key={row.library_part_id}>
                     <td>{row.category}</td>
                     <td>{row.part_name}</td>
+                    <td>{row.part_number ?? "—"}</td>
                     <td>{row.quantity_needed.toFixed(row.unit === "meter" ? 2 : 0)}</td>
                     <td>{row.spare ? row.spare.toFixed(row.unit === "meter" ? 2 : 0) : "—"}</td>
                     <td>{row.unit}</td>
@@ -136,9 +133,9 @@ export default function Costs({ project, library, selection, onSelect, report }:
                         <td>{s.bundle_diameter_mm.toFixed(2)}</td>
                         <td>{s.final_diameter_mm.toFixed(2)}</td>
                         <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? libraryPartNumber(suggested.library_part_id) : "none in library fits"}
+                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
                         </td>
-                        <td>{alternatives.map((a) => libraryPartNumber(a.library_part_id)).join(", ") || "—"}</td>
+                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
                       </tr>
                     );
                   })}
@@ -159,7 +156,7 @@ export default function Costs({ project, library, selection, onSelect, report }:
                     <tr key={c.segment_id}>
                       <td>S{c.segment_id}</td>
                       <td style={c.library_part_id === null ? { color: "var(--warning)" } : undefined}>
-                        {c.library_part_id === null ? "none in library fits" : `${libraryPartNumber(c.library_part_id)}${c.suggested ? " (suggested)" : ""}`}
+                        {c.library_part_id === null ? "none in library fits" : `${partNameAndNumber(library, c.library_part_id)}${c.suggested ? " (suggested)" : ""}`}
                       </td>
                       <td>{c.segment_length_mm.toFixed(0)}</td>
                       <td>{c.legs_mm.toFixed(0)}</td>
@@ -187,9 +184,9 @@ export default function Costs({ project, library, selection, onSelect, report }:
                       <tr key={c.connector_instance_id}>
                         <td>{connectorLabel(c.connector_instance_id)}</td>
                         <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? libraryPartNumber(suggested.library_part_id) : "none in library fits"}
+                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
                         </td>
-                        <td>{alternatives.map((a) => libraryPartNumber(a.library_part_id)).join(", ") || "—"}</td>
+                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
                       </tr>
                     );
                   })}
@@ -215,9 +212,9 @@ export default function Costs({ project, library, selection, onSelect, report }:
                         <td>Node {b.node_id}</td>
                         <td>{segments.length > 0 ? segments.map((id) => `S${id}`).join(", ") : "not chosen"}</td>
                         <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? libraryPartNumber(suggested.library_part_id) : "none in library fits"}
+                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
                         </td>
-                        <td>{alternatives.map((a) => libraryPartNumber(a.library_part_id)).join(", ") || "—"}</td>
+                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
                       </tr>
                     );
                   })}
@@ -241,12 +238,12 @@ export default function Costs({ project, library, selection, onSelect, report }:
                       <tr key={b.node_id}>
                         <td>Node {b.node_id}</td>
                         <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? libraryPartNumber(suggested.library_part_id) : "none in library fits"}
+                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
                         </td>
                         <td>
                           {suggested?.leg_fits.map((lf) => `S${lf.segment_id}: ${lf.diameter_mm.toFixed(2)}`).join(", ") ?? "—"}
                         </td>
-                        <td>{alternatives.map((a) => libraryPartNumber(a.library_part_id)).join(", ") || "—"}</td>
+                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
                       </tr>
                     );
                   })}

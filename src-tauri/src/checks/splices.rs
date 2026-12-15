@@ -236,6 +236,7 @@ mod tests {
         library.parts = vec![Part {
             id: 1,
             part_number: "SPLICE-2".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "splice".into(),
@@ -292,6 +293,7 @@ mod tests {
         library.parts = vec![Part {
             id: 1,
             part_number: "SPLICE-1".into(),
+            name: None,
             manufacturer: None,
             description: None,
             category: "splice".into(),

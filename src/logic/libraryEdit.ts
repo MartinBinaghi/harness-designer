@@ -3,10 +3,13 @@ import { nextId } from "./projectEdit";
 
 /** Ediciones de la biblioteca sin React: partes nuevas, borrar, cambiar campos, contraparte. */
 
-function blankPart(id: number, category: PartCategory, name: string): Part {
+/** Cómo se llama una parte nueva: nombre, número de parte o los dos. */
+export type PartNaming = Pick<Part, "name" | "part_number">;
+
+function blankPart(id: number, category: PartCategory, naming: PartNaming): Part {
   return {
     id,
-    part_number: name,
+    ...naming,
     manufacturer: null,
     description: null,
     category,
@@ -17,18 +20,18 @@ function blankPart(id: number, category: PartCategory, name: string): Part {
   };
 }
 
-/** Una parte nueva de esa categoría, con su nombre y su ficha, en un solo paso. Queda última en `parts`. */
+/** Una parte nueva de esa categoría, con su nombre o número y su ficha, en un solo paso. Queda última en `parts`. */
 export function addPart<K extends keyof Library>(
   library: Library,
   category: PartCategory,
-  name: string,
+  naming: PartNaming,
   subtypeKey: K,
   makeSubtype: (partId: number) => Library[K][number],
 ): Library {
   const partId = nextId(library.parts.map((p) => p.id));
   return {
     ...library,
-    parts: [...library.parts, blankPart(partId, category, name)],
+    parts: [...library.parts, blankPart(partId, category, naming)],
     [subtypeKey]: [...(library[subtypeKey] as unknown[]), makeSubtype(partId)] as Library[K],
   };
 }
