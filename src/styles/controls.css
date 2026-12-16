@@ -279,10 +279,6 @@ table.compact-table {
   text-decoration: underline;
 }
 
-.dg-block .dg-distance {
-  font-size: 0.72rem;
-}
-
 /* Nombre del archivo abierto (proyecto / biblioteca), en lugar de un campo para tipear la ruta. */
 .file-name {
   font-family: var(--font-mono);

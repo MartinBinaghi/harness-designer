@@ -26,20 +26,18 @@ interface Props {
   covered: boolean;
   wireColors: string[];
   ends: [SegmentEnd, SegmentEnd];
-  /** Alto del bloque de cada punta (0 en un breakout): de ahí sale la boca de su boot. */
-  heightA: number;
-  heightB: number;
   halo: Halo;
 }
 
-export const SegmentDrawing = memo(function SegmentDrawing({ curve, width, pxPerMm, covered, wireColors, ends, heightA, heightB, halo }: Props) {
+export const SegmentDrawing = memo(function SegmentDrawing({ curve, width, pxPerMm, covered, wireColors, ends, halo }: Props) {
   const d = useMemo(() => curveD(curve), [curve]);
   const path = useMemo(() => sampleCurve(curve), [curve]);
   return (
     <>
       <path className={`dg-halo${halo === "none" ? "" : ` dg-halo-${halo}`}`} d={d} strokeWidth={Math.max(width, 3) + 8} />
       {width === 0 ? <path className="dg-empty-segment" d={d} /> : covered ? <Tube d={d} width={width} /> : <Strands d={d} path={path} width={width} colors={wireColors} />}
-      {width > 0 && ends.map((end, i) => end.piece && <EndPieceShape key={i} path={path} fromEnd={i === 1} end={end} width={width} pxPerMm={pxPerMm} blockHeight={i === 0 ? heightA : heightB} />)}
+      {/* Aunque todavía no pase ningún cable: es lo que se eligió para esa punta. */}
+      {ends.map((end, i) => end.piece && <EndPieceShape key={i} path={path} fromEnd={i === 1} end={end} width={width} pxPerMm={pxPerMm} />)}
       {/* Lo que recibe el clic: nunca más fino que un dedo de mouse. */}
       <path className="react-flow__edge-interaction" d={d} fill="none" strokeOpacity={0} strokeWidth={Math.max(18, width + 6)} />
     </>
@@ -78,20 +76,31 @@ const Strands = memo(function Strands({ d, path, width, colors }: { d: string; p
 });
 
 /** La pieza de una punta, siguiendo la curva desde el nodo. */
-function EndPieceShape({ path, fromEnd, end, width, pxPerMm, blockHeight }: { path: PathPoint[]; fromEnd: boolean; end: SegmentEnd; width: number; pxPerMm: number; blockHeight: number }) {
+function EndPieceShape({ path, fromEnd, end, width, pxPerMm }: { path: PathPoint[]; fromEnd: boolean; end: SegmentEnd; width: number; pxPerMm: number }) {
   const length = pathLength(path);
   const size = end.bootTip ? end.bootTip.lengthMm * pxPerMm : Math.min(PIECE_MM[end.piece!] * pxPerMm, length * 0.4);
   const [from, to] = fromEnd ? [length, length - size] : [0, size];
   if (end.piece === "boot") {
-    // La boca: en un conector, casi del alto del bloque; en un breakout, lo más grueso que llega.
+    // La boca: en un conector, la de su parte de atrás; en un breakout, lo más grueso que llega.
     // Los tramos que salen juntos por la punta dibujan el mismo boot, uno encima del otro.
     const tip = Math.max((end.bootTip?.diameterMm ?? 0) * pxPerMm, width) + 4;
-    const mouth = end.block ? Math.max(tip, Math.min(blockHeight * 0.8, Math.max(width * 1.9, width + 12))) : Math.max(end.widestMm * pxPerMm + 8, tip + 4);
+    const mouth = end.block ? Math.max(tip, end.backWidth + 4) : Math.max(end.widestMm * pxPerMm + 8, tip + 4);
     return (
       <>
         <path className="dg-boot" d={taperD(path, from, to, mouth, tip)} />
         <path className="dg-boot-light" d={taperD(path, from, to, mouth * 0.42, tip * 0.42)} />
       </>
+    );
+  }
+  if (end.block && end.piece === "sleeve") {
+    // El termo con adhesivo abraza la parte de atrás del conector y se contrae hasta el mazo.
+    const tip = width + 4;
+    const mouth = Math.max(tip, end.backWidth + 3);
+    return (
+      <g className="dg-sleeve">
+        <path className="dg-boot" d={taperD(path, from, to, mouth, tip)} />
+        <path className="dg-boot-light" d={taperD(path, from, to, mouth * 0.3, tip * 0.3)} />
+      </g>
     );
   }
   const hub = pointAt(path, from);

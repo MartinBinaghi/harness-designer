@@ -36,28 +36,164 @@
   background: var(--bg);
 }
 
+/* Conector o masa: una caja invisible de tamaño fijo (BLOCK_SIZE), con la pieza
+   dibujada desde el borde donde termina el tramo y sus datos al lado. La caja no
+   recibe el mouse (ver `style` de los nodos en Diagram.tsx): solo lo que se ve. */
 .dg-block {
-  min-width: 130px;
-  max-width: 220px;
-  padding: 0.35rem 0.55rem;
-  background: var(--surface);
-  border: 1px solid var(--text-muted);
-  border-radius: 3px;
+  position: relative;
   cursor: grab;
 }
 
-.dg-ground {
-  min-width: 0;
+.dg-silhouette {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
 }
 
-.dg-pending {
-  border-style: dashed;
-  border-color: var(--warning);
+.dg-block-text,
+.dg-silhouette {
+  pointer-events: auto;
 }
 
-.dg-selected.dg-block {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
+.dg-back-left .dg-silhouette {
+  top: 50%;
+  left: 0;
+}
+
+.dg-back-right .dg-silhouette {
+  top: 50%;
+  left: 100%;
+}
+
+.dg-back-top .dg-silhouette {
+  top: 0;
+  left: 50%;
+}
+
+.dg-back-bottom .dg-silhouette {
+  top: 100%;
+  left: 50%;
+}
+
+.dg-block-text {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 190px;
+  padding: 0 3px;
+  /* El color del lienzo, para leerse donde pasa un tramo por debajo. */
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+
+.dg-back-right .dg-block-text {
+  text-align: right;
+}
+
+.dg-back-right .dg-block-head,
+.dg-back-right .dg-block-facts,
+.dg-back-right .dg-tags {
+  justify-content: flex-end;
+}
+
+/* De qué está hecha cada pieza (connectorSilhouette.ts). */
+.dg-silhouette {
+  --cs-line: #3f464e;
+  --cs-body: #8f979f;
+  --cs-latch: #b3bac1;
+  --cs-shine: #d3d8dc;
+  stroke: var(--cs-line);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+}
+
+.cs-black {
+  --cs-line: #0d1014;
+  --cs-body: #343b44;
+  --cs-latch: #56606c;
+  --cs-shine: #8a95a2;
+}
+
+.cs-yellow {
+  --cs-line: #7a5c00;
+  --cs-body: #efc02f;
+}
+
+.cs-metal {
+  --cs-line: #4a525b;
+  --cs-body: #b4bbc2;
+  --cs-shine: #eef1f3;
+}
+
+.cs-unknown {
+  --cs-line: var(--text-muted);
+  --cs-body: #cfd4da;
+}
+
+.cs-body {
+  fill: var(--cs-body);
+  fill-rule: evenodd;
+}
+
+.cs-dark {
+  fill: color-mix(in srgb, var(--cs-body) 45%, #0d1014);
+}
+
+.cs-latch {
+  fill: var(--cs-latch);
+}
+
+.cs-shine {
+  fill: var(--cs-shine);
+  stroke: none;
+}
+
+/* La cuña que traba los contactos de las Deutsch. */
+.cs-lock {
+  fill: #e07b28;
+}
+
+path.cs-metal {
+  fill: #c9ced4;
+}
+
+.cs-line {
+  fill: none;
+  stroke-opacity: 0.6;
+}
+
+/* Extremo sin conector asignado: solo el contorno. */
+.dg-missing .dg-silhouette path {
+  fill: var(--surface);
+  stroke-dasharray: 2.5 1.8;
+}
+
+/* Elegido: el mismo contorno azul que los tramos. */
+.dg-silhouette-halo {
+  opacity: 0;
+}
+
+.dg-silhouette .dg-silhouette-halo path {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-opacity: 1;
+  stroke-dasharray: none;
+}
+
+.dg-block:hover .dg-silhouette-halo {
+  opacity: 0.2;
+}
+
+.dg-selected .dg-silhouette-halo,
+.dg-selected:hover .dg-silhouette-halo {
+  opacity: 1;
+}
+
+.dg-selected .dg-title,
+.dg-selected .dg-id {
+  color: var(--accent);
 }
 
 .dg-block-head {
@@ -70,6 +206,10 @@
   font-family: var(--font-mono);
   font-weight: 600;
   font-size: 0.85rem;
+}
+
+.dg-block-head .status-dot {
+  margin-right: 0;
 }
 
 /* Nombre del conector o masa: lo principal del bloque. */
@@ -86,12 +226,23 @@
   font-family: var(--font-mono);
 }
 
-.dg-name {
-  font-size: 0.78rem;
+/* Debajo del nombre, en voz baja: el ID y en qué estado está. */
+.dg-block-facts {
+  display: flex;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  line-height: 1.25;
   color: var(--text-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.dg-block-text .dg-distance {
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.dg-fact-pending {
+  color: var(--warning);
 }
 
 /* Género: macho relleno, hembra hueco (se leen distinto aun sin la letra). */
@@ -136,11 +287,6 @@
   border: 1px solid var(--border);
   border-radius: 2px;
   padding: 0 4px;
-}
-
-.dg-tag-warning {
-  color: var(--warning);
-  border-color: var(--warning);
 }
 
 /* El arnés como se ve en la mesa (SegmentEdge): termo negro, cables en su color.
@@ -360,12 +506,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-/* Nodo de conector/masa sin nada asignado: borde punteado neutro (no es un error, falta cargarlo). */
-.dg-missing {
-  border-style: dashed;
-  border-color: var(--text-muted);
-}
-
 .dg-missing .dg-id,
 .dg-missing .dg-title {
   color: var(--text-muted);
@@ -396,6 +536,17 @@
     var(--accent);
   opacity: 0;
   transition: opacity 0.1s;
+}
+
+/* En un conector, a continuación de su nombre (del otro lado si los cables salen para la derecha), para no taparlo. */
+.dg-block-head .react-flow__handle.dg-branch-handle {
+  position: static;
+  flex: none;
+  transform: none;
+}
+
+.dg-back-right .dg-block-head .react-flow__handle.dg-branch-handle {
+  order: -1;
 }
 
 .react-flow__node:hover .react-flow__handle.dg-branch-handle {

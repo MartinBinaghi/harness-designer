@@ -71,6 +71,19 @@ export interface SegmentCurve {
   end: XY;
 }
 
+/** Lo que se aparta una curva que sale para atrás, para no volver por encima de su propio conector y de su nombre. */
+const DETOUR = 170;
+
+/** Si la punta mira para el lado contrario al otro nodo (`toOther`), cuánto se abre hacia el costado: más, cuanto más en línea están. */
+function detour(out: XY, toOther: XY): XY {
+  const back = -dot(toOther, out);
+  if (back <= 0) return { x: 0, y: 0 };
+  const side = { x: Math.abs(out.y), y: Math.abs(out.x) };
+  const across = dot(toOther, side);
+  const amount = Math.max(0, Math.min(DETOUR - Math.abs(across), back * 0.8)) * (across < 0 ? -1 : 1);
+  return { x: side.x * amount, y: side.y * amount };
+}
+
 export function segmentCurve(a: PathEnd, b: PathEnd): SegmentCurve {
   const end = minus(b.at, a.at);
   // El trecho derecho nunca se come más del 45 % de lo que hay para avanzar: el resto es para doblar.
@@ -80,7 +93,13 @@ export function segmentCurve(a: PathEnd, b: PathEnd): SegmentCurve {
   const span = minus(p3, p0);
   const distance = Math.hypot(span.x, span.y);
   const reach = (out: XY) => Math.max(Math.abs(dot(span, out)) * 0.55, Math.min(distance * 0.35, 60));
-  return { p0, p1: plus(p0, a.out, reach(a.out)), p2: plus(p3, b.out, reach(b.out)), p3, end };
+  return {
+    p0,
+    p1: plus(plus(p0, a.out, reach(a.out)), detour(a.out, span)),
+    p2: plus(plus(p3, b.out, reach(b.out)), detour(b.out, opposite(span))),
+    p3,
+    end,
+  };
 }
 
 // Nodos y pesos de Gauss-Legendre (8 puntos): el largo de la curva con error despreciable y pocas cuentas.

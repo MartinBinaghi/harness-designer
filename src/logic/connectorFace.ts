@@ -126,7 +126,8 @@ const MIL_CONTACT_R: Record<string, number> = {
   "12": 0.065, "10": 0.08, "8": 0.1, "4": 0.14, "0": 0.2,
 };
 
-function family(series: string | null): string | null {
+/** Familia de un conector según su serie, o null si no se reconoce. */
+export function connectorFamily(series: string | null) {
   const s = (series ?? "").trim().toUpperCase();
   if (s === "DT" || s === "DTM" || s === "DTP") return s;
   if (/^SUPERSEAL\s*1\.0/.test(s)) return "SUPERSEAL10";
@@ -134,11 +135,14 @@ function family(series: string | null): string | null {
   if (/^MINI\s*TIMER/.test(s)) return "MINITIMER";
   if (/^GT\s*150/.test(s)) return "GT150";
   if (/^BOSCH\s*KOMPAKT/.test(s)) return "KOMPAKT";
+  if (/^BOSCH\s*BAK/.test(s)) return "BAK";
+  if (/^RING\b/.test(s)) return "RING";
   if (s.includes("SRG14")) return "SRG";
   if (s.includes("THERMOCOUPLE")) return "TC";
   if (s.startsWith("SUPERSEAL")) return "SUPERSEAL";
   // Deutsch Autosport (AS): los insertos de MIL-DTL-38999.
-  if (/38999|27599|29600/.test(s) || /^(DEUTSCH\s+)?AS$/.test(s)) return "MIL";
+  if (/^(DEUTSCH\s+)?AS$/.test(s)) return "AS";
+  if (/38999|27599|29600/.test(s)) return "MIL";
   if (/26482/.test(s)) return "MIL26482";
   return null;
 }
@@ -147,9 +151,10 @@ const mirror = <T extends { x: number }>(items: T[]): T[] => items.map((c) => ({
 
 /** Cara frontal del conector, o null si la familia o la lista de vías no se reconocen. */
 export function connectorFace(def: ConnectorDef, mil: MilArrangements): ConnectorFace | null {
-  const fam = family(def.series);
-  if (!fam || def.cavities.length === 0) return null;
-  if (fam === "MIL") return milFace(def, mil);
+  const fam = connectorFamily(def.series);
+  // La lambda LSU 4.9 (BAK) y los ojales no tienen cara dibujada.
+  if (!fam || fam === "BAK" || fam === "RING" || def.cavities.length === 0) return null;
+  if (fam === "MIL" || fam === "AS") return milFace(def, mil);
   if (fam === "MIL26482") {
     const face = milFace(def, { ...mil, "20-41": INSERT_20_41 });
     return face && { ...face, numbering: "datasheet" };
@@ -352,6 +357,13 @@ function milFace(def: ConnectorDef, mil: MilArrangements): ConnectorFace | null 
 export function wireSide(face: ConnectorFace): ConnectorFace {
   const flip = <T extends { x: number; y: number }>(items: T[]) => (face.wireFlip === "vertical" ? items.map((c) => ({ ...c, y: -c.y })) : mirror(items));
   return { ...face, cavities: flip(face.cavities), slots: face.slots && flip(face.slots) };
+}
+
+/** Ancho de la carcasa (mm), de un costado al otro. */
+export function faceWidth({ shape, outline, cavities }: ConnectorFace): number {
+  if (shape === "circle") return 2 * outline;
+  const xs = cavities.map((c) => c.x);
+  return Math.max(...xs) - Math.min(...xs) + 2 * outline;
 }
 
 /** Envolvente convexa de los centros (cadena monótona); con trazo grueso y uniones redondeadas da el contorno. */

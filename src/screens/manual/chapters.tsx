@@ -224,7 +224,10 @@ export const chapters: Chapter[] = [
           </tbody>
         </table>
         <p>
-          El grueso dibujado sale del diámetro calculado, y en las puntas se ve lo que lleva cada una: boot, molde o termo con adhesivo.
+          El grueso dibujado sale del diámetro calculado, y en las puntas se ve lo que lleva cada una: boot, molde o termo con adhesivo. Cada conector se ve
+          como apoyado en la mesa, con la traba arriba: la forma es la de su familia, para reconocerlo. Uno en gris claro es una familia que el programa no sabe
+          dibujar; si es solo un contorno punteado, a ese extremo todavía le falta asignarle el conector. <U>pending</U>, al lado del ID, es que el conector
+          todavía no está marcado como terminado.
         </p>
         <table>
           <thead><tr><th>Para…</th><th>En Diagram</th></tr></thead>

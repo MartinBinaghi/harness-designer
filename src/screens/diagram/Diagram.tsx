@@ -25,6 +25,10 @@ import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type Segm
  * Supr para borrar, doble click en un conector para asignarlo o cargar su pinout.
  */
 
+/** Al encuadrar, lugar a los costados para los nombres: van al lado del conector, fuera de la caja que mide React Flow. */
+const FIT = { padding: { x: "90px", y: "40px" } } as const;
+const PASS_THROUGH = { pointerEvents: "none" } as const;
+
 interface Props {
   project: ProjectData | null;
   setProject: (p: ProjectData) => void;
@@ -52,10 +56,7 @@ export default function Diagram({ project, setProject, library, findings, select
   // A escala: la curva de cada segmento mide su largo; al arrastrar, el nodo
   // cambia de fila y avanza lo que ese largo permita (useDiagramScale).
   const [toScale, setToScale] = useState(false);
-  // Tamaño real de cada nodo (lo mide React Flow), para trabajar sobre su centro.
-  const sizes = useRef(new Map<string, { w: number; h: number }>());
   const rootRef = useRef<HTMLDivElement>(null);
-  const [sizeTick, setSizeTick] = useState(0);
   const flowNodesRef = useRef(flowNodes);
   flowNodesRef.current = flowNodes;
   // Mensaje corto en la barra (p. ej. por qué no se pudo borrar algo).
@@ -123,10 +124,8 @@ export default function Diagram({ project, setProject, library, findings, select
     [project],
   );
   const sizeOf = (id: number) => {
-    const measured = sizes.current.get(String(id));
-    if (measured) return measured;
-    const fallback = project && isBlock(project, id) ? BLOCK_SIZE : POINT_SIZE;
-    return { w: fallback.width, h: fallback.height };
+    const size = project && isBlock(project, id) ? BLOCK_SIZE : POINT_SIZE;
+    return { w: size.width, h: size.height };
   };
   /** Esquina (lo que guarda el proyecto y usa React Flow) de un nodo con ese centro, y al revés. */
   const cornerOf = (id: number, center: XY): XY => ({ x: center.x - sizeOf(id).w / 2, y: center.y - sizeOf(id).h / 2 });
@@ -169,7 +168,7 @@ export default function Diagram({ project, setProject, library, findings, select
   // Nodos de React Flow: se reconstruyen desde el proyecto; mientras se
   // arrastra, React Flow mueve su copia local y al soltar se guarda.
   useEffect(() => {
-    if (!project || !issues) {
+    if (!project || !issues || !tree) {
       setFlowNodes([]);
       return;
     }
@@ -188,11 +187,13 @@ export default function Diagram({ project, setProject, library, findings, select
           position: cornerOf(n.id, at?.center ?? free.get(n.id)!),
           measured: measured.get(String(n.id)),
           zIndex: 2,
-          data: { ...nodeData(project, library, n, { selection, issues, distances, mainConnector }), scaled: at ? { entry: at.entry, exit: at.exit } : null },
+          // La caja de un conector es invisible y más grande que lo que se ve: no tapa lo que pasa por ahí.
+          style: isBlock(project, n.id) ? PASS_THROUGH : undefined,
+          data: { ...nodeData(project, library, n, tree, { selection, issues, distances, mainConnector, scale: scale?.pxPerMm ?? null }), scaled: at ? { entry: at.entry, exit: at.exit } : null },
         };
       }),
     );
-  }, [project, library, autoPositions, selection, issues, distances, mainConnector, scale, sizeTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, library, autoPositions, selection, issues, distances, mainConnector, tree, scale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edges = useMemo<Edge<SegmentEdgeData>[]>(() => {
     if (!project || !issues || !tree) return [];
@@ -208,14 +209,13 @@ export default function Diagram({ project, setProject, library, findings, select
       // El boot de un breakout, por encima de los demás tramos que salen de ahí.
       zIndex: [s.node_a_id, s.node_b_id].some((id) => project.nodes.find((n) => n.id === id)?.termination_segment_ids.includes(s.id)) ? 1 : 0,
       data: {
-        ...segmentData(project, s, report, highlight, tree, { selection, issues }),
-        scale: scale?.pxPerMm ?? null,
+        ...segmentData(project, library, s, report, highlight, tree, { selection, issues, scale: scale?.pxPerMm ?? null }),
         onSelect: () => onSelect({ kind: "segment", id: s.id }),
         onLengthChange: (mm: number) => setProject(setSegmentLength(project, s.id, mm)),
         onSplit: () => split(s.id),
       },
     }));
-  }, [project, report, highlight, selection, issues, tree, scale, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, library, report, highlight, selection, issues, tree, scale, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!project) {
     return <p>Open or load a project first (Topology tab).</p>;
@@ -239,16 +239,6 @@ export default function Diagram({ project, setProject, library, findings, select
   }
 
   function onNodesChange(changes: NodeChange<FlowNode<HarnessNodeData>>[]) {
-    let sizeChanged = false;
-    for (const c of changes) {
-      if (c.type === "dimensions" && c.dimensions) {
-        const old = sizes.current.get(c.id);
-        if (!old || Math.abs(old.w - c.dimensions.width) > 1 || Math.abs(old.h - c.dimensions.height) > 1) {
-          sizes.current.set(c.id, { w: c.dimensions.width, h: c.dimensions.height });
-          sizeChanged = true;
-        }
-      }
-    }
     const dragging = scale && changes.find((c) => c.type === "position" && c.position && c.dragging);
     if (dragging && dragging.type === "position") {
       // A escala manda el largo: el nodo va a la fila del cursor, y con él lo que cuelga.
@@ -268,7 +258,6 @@ export default function Diagram({ project, setProject, library, findings, select
       return;
     }
     setFlowNodes((ns) => applyNodeChanges(changes, ns));
-    if (sizeChanged && toScale) setSizeTick((t) => t + 1);
   }
 
   // Un extremo suelto nuevo, debajo de lo que ya hay (o el primero del arnés):
@@ -283,12 +272,12 @@ export default function Diagram({ project, setProject, library, findings, select
       nodes: [...project!.nodes, newNode(id, "connector_end", x, y)],
     });
     onSelect({ kind: "node", id });
-    window.setTimeout(() => void flow?.fitView({ duration: 200, maxZoom: 1 }), 80);
+    window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200, maxZoom: 1 }), 80);
   }
 
   function runAutoLayout() {
     const positions = autoLayout(project!);
-    window.setTimeout(() => void flow?.fitView({ duration: 200 }), 50);
+    window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200 }), 50);
     setProject({
       ...project!,
       nodes: project!.nodes.map((n) => {
@@ -356,7 +345,7 @@ export default function Diagram({ project, setProject, library, findings, select
             checked={toScale}
             onChange={(e) => {
               setToScale(e.currentTarget.checked);
-              window.setTimeout(() => void flow?.fitView({ duration: 200 }), 50);
+              window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200 }), 50);
             }}
           />{" "}
           To scale
@@ -395,12 +384,13 @@ export default function Diagram({ project, setProject, library, findings, select
             onPaneClick={() => onSelect(null)}
             elementsSelectable={false}
             fitView
+            fitViewOptions={FIT}
             proOptions={{ hideAttribution: true }}
             onInit={setFlow}
-            minZoom={0.2}
+            minZoom={0.1}
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} fitViewOptions={FIT} />
           </ReactFlow>
         )}
         {openNodeId !== null && project.nodes.some((n) => n.id === openNodeId) && (

@@ -1,6 +1,6 @@
 // Chequeo de la geometría del diagrama a escala. Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { curveLength, plus, segmentCurve, type Size, type XY } from "../src/logic/diagramPath.ts";
+import { curveLength, plus, sampleCurve, segmentCurve, type Size, type XY } from "../src/logic/diagramPath.ts";
 import { draggedBase, rootedTree, scaledEnds, scaledLayout, scaleFor, type ScaledNode, type ScaleShape } from "../src/logic/diagramScale.ts";
 
 const near = (a: number, b: number, eps = 0.5) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -104,6 +104,40 @@ for (const x of [-50, -20, 0, 20, 50]) {
   assert.deepEqual(at.entry, { x: -0, y: -1 });
   near(at.center.x - t.hub.x, x, 1 + Math.abs(x) * 0.45); // no llega del todo: el largo da hasta ahí
   near(drawn(new Map([...t.scaled, [3, at]]), 3, t.k, t.shape), 300 * t.k);
+}
+
+// Un conector encadenado a otro, y uno del otro lado del principal: salen por atrás del conector, como
+// todos sus cables, y la curva que vuelve sobre sí misma mide lo que tiene que medir, también al arrastrar.
+{
+  const chain = rootedTree([{ node_a_id: 1, node_b_id: 2, length_mm: 400 }, { node_a_id: 2, node_b_id: 3, length_mm: 300 }, { node_a_id: 1, node_b_id: 4, length_mm: 350 }], [1, 2, 3, 4], 1);
+  const all: ScaleShape = { tree: chain, block: () => size, boot: () => null };
+  const free = new Map<number, XY>([[1, { x: 0, y: 0 }], [2, { x: 500, y: 0 }], [3, { x: 900, y: 90 }], [4, { x: -400, y: 100 }]]);
+  const px = scaleFor(all, free);
+  const check = (layout: Map<number, ScaledNode>) => {
+    for (const [id, { lengthMm }] of chain.parent) near(drawn(layout, id, px, all), lengthMm * px, 1);
+    assert.equal(layout.get(1)!.entry.x, 1); // el principal mira a su primera rama
+    assert.equal(layout.get(4)!.exit.x, 1);
+    assert.equal(layout.get(3)!.exit.x, -1);
+  };
+  const layout = scaledLayout(all, free, px);
+  check(layout);
+  const target = plus(layout.get(3)!.center, { x: 0, y: 1 }, 60);
+  check(scaledLayout(all, draggedBase(all, free, layout, 3, target, px), px));
+}
+
+// Conectores encadenados en la misma fila o en la de abajo, con un tramo corto: no quedan encimados,
+// y la curva rodea al del medio en vez de pasarle por encima.
+for (const row of [0, 80]) {
+  const chain = rootedTree([{ node_a_id: 1, node_b_id: 2, length_mm: 400 }, { node_a_id: 2, node_b_id: 3, length_mm: 200 }], [1, 2, 3], 1);
+  const all: ScaleShape = { tree: chain, block: () => size, boot: () => null };
+  const free = new Map<number, XY>([[1, { x: 0, y: 0 }], [2, { x: 300, y: 0 }], [3, { x: 600, y: row }]]);
+  const px = scaleFor(all, free);
+  const layout = scaledLayout(all, free, px);
+  near(drawn(layout, 3, px, all), 200 * px, 1);
+  assert.ok(layout.get(3)!.center.x - layout.get(2)!.center.x >= size.w + 25);
+  const ends = scaledEnds({ center: layout.get(2)!.center, block: size, boot: null }, { center: layout.get(3)!.center, block: size, boot: null }, layout.get(3)!);
+  const beside = sampleCurve(segmentCurve(...ends)).filter((p) => p.x > 5 && p.x < 65);
+  assert.ok(beside.length > 0 && beside.every((p) => Math.abs(p.y) > 25), beside.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(" "));
 }
 
 console.log("diagram scale: ok");

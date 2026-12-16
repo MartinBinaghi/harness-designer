@@ -1,6 +1,9 @@
 import type { ConnectorInstance, Finding, Node, ProjectData, Segment, Selection } from "../../model/project";
-import type { Library } from "../../model/library";
+import type { ConnectorDef, Library } from "../../model/library";
 import type { CostReport } from "../../model/calc";
+import { MIL } from "../../components/ConnectorFaceView";
+import { connectorFace, type ConnectorFace } from "../../logic/connectorFace";
+import { connectorSilhouette, NO_PART, RING, silhouetteScale, type Silhouette } from "../../logic/connectorSilhouette";
 import { infoFor } from "../../logic/nodeLabels";
 import { componentName, connectorName, spliceName } from "../../logic/names";
 import { insulationColor } from "../../logic/sheets";
@@ -49,6 +52,12 @@ export function sameSelection(a: Selection, b: Selection): boolean {
 
 export interface HarnessNodeData extends Record<string, unknown> {
   variant: "connector" | "ground" | "point";
+  /** Cómo se ve la pieza, vista desde arriba; null en un punto. */
+  silhouette: Silhouette | null;
+  /** Píxeles por mm de la silueta. */
+  silhouettePxPerMm: number;
+  /** El nodo del que le llegan los cables: hacia ahí mira su parte de atrás. */
+  facing: string;
   title: string;
   subtitle: string;
   /** "M"/"F" según el ConnectorDef; "?" si la biblioteca no tiene la ficha. */
@@ -108,7 +117,9 @@ export function bootTipAt(project: ProjectData, report: CostReport | null, nodeI
 export interface SegmentEnd {
   /** Conector o masa (un bloque); si no, un breakout o punto. */
   block: boolean;
-  /** En un breakout: el nodo por donde llega el tronco, y si este tramo es ese. */
+  /** Ancho (px) de la parte de atrás de ese conector, donde apoya la pieza de la punta; 0 en un breakout. */
+  backWidth: number;
+  /** El nodo por donde llega el tronco (en un conector, hacia donde mira su parte de atrás), y si este tramo es ese. */
   parentId: string | null;
   isTrunk: boolean;
   piece: EndPiece;
@@ -132,14 +143,14 @@ export interface SegmentInfo {
   /** Splices/componentes sobre el segmento: posición 0..1 desde el nodo A. */
   markers: { label: string; t: number }[];
   lengthMm: number;
+  /** A escala: píxeles por mm, de los largos y de los grosores; null en el dibujo libre. */
+  scale: number | null;
   highlight: "none" | "net" | "wire";
   selected: boolean;
   issue: Issue | null;
 }
 
 export interface SegmentEdgeData extends SegmentInfo, Record<string, unknown> {
-  /** A escala: píxeles por mm, de los largos y de los grosores; null en el dibujo libre. */
-  scale: number | null;
   onSelect: () => void;
   onLengthChange: (mm: number) => void;
   onSplit: () => void;
@@ -151,10 +162,33 @@ export interface DiagramView {
   issues: Issues;
   distances: Record<string, number> | null;
   mainConnector: ConnectorInstance | undefined;
+  /** A escala: píxeles por mm; null en el dibujo libre. */
+  scale: number | null;
 }
 
+/** La cara de cada conector: buscarla entre los arreglos militares no es gratis y la ficha no cambia. */
+const faces = new WeakMap<ConnectorDef, ConnectorFace | null>();
+
+/** Cómo se ve lo que hay en un nodo, o null si es un punto del recorrido. */
+function silhouetteAt(project: ProjectData, library: Library, nodeId: number): Silhouette | null {
+  const connector = project.connector_instances.find((c) => c.node_id === nodeId);
+  if (!connector) {
+    if (!isBlock(project, nodeId)) return null;
+    // Una masa puede estar en cualquier nodo: manda lo asignado, y el tipo de nodo solo si no hay nada.
+    const ground = project.ground_points.some((g) => g.node_id === nodeId) || project.nodes.find((n) => n.id === nodeId)?.kind === "ground_point";
+    return ground ? RING : NO_PART;
+  }
+  const def = library.connector_defs.find((d) => d.part_id === connector.library_part_id);
+  if (!def) return NO_PART;
+  if (!faces.has(def)) faces.set(def, connectorFace(def, MIL));
+  return connectorSilhouette(def, library.parts.find((p) => p.id === def.part_id)?.part_number ?? null, faces.get(def)!);
+}
+
+/** Hacia dónde mira la parte de atrás de un conector: de donde le llega el tronco o, en el principal, su primera rama. */
+const facingOf = (tree: RootedTree, nodeId: number) => tree.parent.get(nodeId)?.id ?? tree.children.get(nodeId)?.[0];
+
 /** Datos de un nodo: bloque de conector o masa (aunque no tenga nada asignado), o punto. */
-export function nodeData(project: ProjectData, library: Library, n: Node, view: DiagramView): HarnessNodeData {
+export function nodeData(project: ProjectData, library: Library, n: Node, tree: RootedTree, view: DiagramView): HarnessNodeData {
   const { selection, issues, distances, mainConnector } = view;
   const genderOf = (partId: number) => {
     const def = library.connector_defs.find((cd) => cd.part_id === partId);
@@ -169,8 +203,13 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
   ];
   const termination = n.termination ? TERMINATION_SHORT[n.termination] : undefined;
   const distance = distances?.[String(n.id)];
+  const silhouette = silhouetteAt(project, library, n.id);
   const base = {
-    notes: termination ? [termination, ...atNode] : atNode,
+    silhouette,
+    silhouettePxPerMm: silhouette ? silhouetteScale(silhouette, view.scale) : 0,
+    facing: String(facingOf(tree, n.id) ?? ""),
+    // En un conector o una masa, su terminación se ve dibujada.
+    notes: termination && !isBlock(project, n.id) ? [termination, ...atNode] : atNode,
     selected: sameSelection(selection, info.select) || sameSelection(selection, { kind: "node", id: n.id }),
     issue: issues.nodes.get(n.id) ?? null,
     // Distancia desde el conector principal a cualquier nodo (breakout, conector, masa), salvo el propio.
@@ -210,8 +249,14 @@ export function nodeData(project: ProjectData, library: Library, n: Node, view: 
   return { ...base, variant: "point", title: "", subtitle: "" };
 }
 
+function pieceFor(termination: string | null | undefined, boot = true): EndPiece {
+  if (termination === "adhesive_heatshrink") return "sleeve";
+  if (termination === "t_mold") return "mold";
+  return boot && (termination === "boot_straight" || termination === "boot_90") ? "boot" : null;
+}
+
 /** Qué lleva el tramo `s` en la punta del nodo `nodeId`. */
-function segmentEnd(project: ProjectData, s: Segment, nodeId: number, tree: RootedTree, report: CostReport | null, diameterOf: (segmentId: number) => number): SegmentEnd {
+function segmentEnd(project: ProjectData, library: Library, s: Segment, nodeId: number, tree: RootedTree, report: CostReport | null, scale: number | null, diameterOf: (segmentId: number) => number): SegmentEnd {
   const node = project.nodes.find((n) => n.id === nodeId);
   const other = s.node_a_id === nodeId ? s.node_b_id : s.node_a_id;
   const parent = tree.parent.get(nodeId)?.id;
@@ -219,27 +264,23 @@ function segmentEnd(project: ProjectData, s: Segment, nodeId: number, tree: Root
   const termination = (block && project.connector_instances.find((c) => c.node_id === nodeId)?.termination) || node?.termination;
   const tip = block ? null : bootTipAt(project, report, nodeId);
   const bootTip = tip?.segmentIds.includes(s.id) ? tip : null;
-  const piece: EndPiece =
-    termination === "adhesive_heatshrink"
-      ? "sleeve"
-      : termination === "t_mold"
-        ? "mold"
-        : // En un breakout, el boot va sobre los tramos que salen por su punta chica.
-          (termination === "boot_straight" || termination === "boot_90") && (block || bootTip)
-          ? "boot"
-          : null;
+  const trunk = block ? facingOf(tree, nodeId) : parent;
+  // La de un conector es una sola, aunque le lleguen varios tramos; el boot de un breakout, en los que salen por su punta.
+  const piece = block ? (other === trunk ? pieceFor(termination) : null) : pieceFor(termination, !!bootTip);
   const atNode = project.segments.filter((x) => x.node_a_id === nodeId || x.node_b_id === nodeId);
-  return { block, parentId: parent === undefined ? null : String(parent), isTrunk: parent === other, piece, widestMm: Math.max(...atNode.map((x) => diameterOf(x.id))), bootTip };
+  const silhouette = silhouetteAt(project, library, nodeId);
+  return { block, backWidth: silhouette ? silhouette.back * silhouetteScale(silhouette, scale) : 0, parentId: trunk === undefined ? null : String(trunk), isTrunk: parent === other, piece, widestMm: Math.max(...atNode.map((x) => diameterOf(x.id))), bootTip };
 }
 
 /** Datos de un segmento: largo, diámetro y cómo se ve, splices encima, resaltado. */
 export function segmentData(
   project: ProjectData,
+  library: Library,
   s: Segment,
   report: CostReport | null,
   highlight: { wire: Set<number>; net: Set<number> },
   tree: RootedTree,
-  view: Pick<DiagramView, "selection" | "issues">,
+  view: Pick<DiagramView, "selection" | "issues" | "scale">,
 ): SegmentInfo {
   const infoOf = (id: number) => report?.segment_diameters.find((x) => x.segment_id === id);
   const diameterOf = (id: number) => infoOf(id)?.final_diameter_mm ?? 0;
@@ -257,11 +298,12 @@ export function segmentData(
   return {
     label: `${s.length_mm} mm`,
     lengthMm: s.length_mm,
+    scale: view.scale,
     diameter: diameter > 0 ? diameter.toFixed(1) : null,
     diameterMm: diameter,
     covered: s.covering_library_part_id !== null,
     wireColors: project.wire_instances.filter((w) => wires.has(w.id)).map((w) => insulationColor(w.color)),
-    ends: [segmentEnd(project, s, s.node_a_id, tree, report, diameterOf), segmentEnd(project, s, s.node_b_id, tree, report, diameterOf)],
+    ends: [s.node_a_id, s.node_b_id].map((id) => segmentEnd(project, library, s, id, tree, report, view.scale, diameterOf)) as [SegmentEnd, SegmentEnd],
     markers,
     highlight: highlight.wire.has(s.id) ? "wire" : highlight.net.has(s.id) ? "net" : "none",
     selected: sameSelection(view.selection, { kind: "segment", id: s.id }),
