@@ -34,6 +34,9 @@ pub struct Recovery {
     /// Cuándo se hizo la copia (milisegundos desde 1970, para la pantalla).
     pub saved_at_ms: u64,
     pub project: ProjectData,
+    /// La imagen del plano del auto: si se eligió sin llegar a guardar, no está en ningún archivo del arnés.
+    #[serde(default)]
+    pub plan_image: Option<String>,
 }
 
 fn file(app: &AppHandle) -> Option<PathBuf> {
@@ -114,6 +117,10 @@ pub fn start(app: AppHandle) {
                     saved_at_ms: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis() as u64),
+                    plan_image: project
+                        .plan_images()
+                        .first()
+                        .and_then(|id| state.plan_images.get(id)),
                     project,
                 };
                 if write(&file, &recovery).is_ok() {

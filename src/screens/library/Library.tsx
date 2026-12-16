@@ -4,6 +4,7 @@ import type { Library, Part } from "../../model/library";
 import { FolderIcon } from "../../components/icons";
 import { fileName, pickFileToOpen, pickFileToSave } from "../../platform/fileDialogs";
 import type { ProjectData } from "../../model/project";
+import { CarPlansTab } from "./CarPlansTab";
 import { ConnectorDefsTab } from "./ConnectorsTab";
 import { DeviceDefsTab } from "./DevicesTab";
 import { AccessoryDefsTab, ComponentDefsTab, ContactDefsTab, CoveringDefsTab, SealPlugDefsTab, SpliceDefsTab, TMoldDefsTab, WireDefsTab } from "./PartTabs";
@@ -21,6 +22,7 @@ const TABS = [
   "Boots",
   "T-molds",
   "Color code",
+  "Car plans",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -160,6 +162,7 @@ export default function LibraryScreen({ library, setLibrary, loadLibrary, cancel
         <TMoldDefsTab library={library} setLibrary={setLibrary} partById={partById} />
       )}
       {tab === "Color code" && <SignalTypesTab library={library} setLibrary={setLibrary} />}
+      {tab === "Car plans" && <CarPlansTab library={library} setLibrary={setLibrary} />}
     </>
   );
 }

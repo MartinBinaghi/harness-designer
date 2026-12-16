@@ -28,7 +28,7 @@ pub(super) fn wire_end(
 
 pub fn load(conn: &Connection) -> Result<ProjectData> {
     let project = conn.query_row(
-        "SELECT name, harness_code, client, revision, main_connector_instance_id, markup_pct, default_cut_margin_pct, default_twist_pitch_factor, fill_factor, labor_hours, labor_rate_usd, cost_on_purchased, spare_pcts, cut_round_mm, schematic_layout, voltage_drop_limit_v, ambient_temperature_c
+        "SELECT name, harness_code, client, revision, main_connector_instance_id, markup_pct, default_cut_margin_pct, default_twist_pitch_factor, fill_factor, labor_hours, labor_rate_usd, cost_on_purchased, spare_pcts, cut_round_mm, schematic_layout, voltage_drop_limit_v, ambient_temperature_c, car_view
          FROM project WHERE id = 1",
         [],
         |row| {
@@ -53,6 +53,8 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
                     .map_err(|e| rusqlite::Error::FromSqlConversionFailure(14, rusqlite::types::Type::Text, Box::new(e)))?,
                 voltage_drop_limit_v: row.get(15)?,
                 ambient_temperature_c: row.get(16)?,
+                car_view: serde_json::from_str(&row.get::<_, String>(17)?)
+                    .map_err(|e| rusqlite::Error::FromSqlConversionFailure(17, rusqlite::types::Type::Text, Box::new(e)))?,
             })
         },
     )?;

@@ -202,3 +202,21 @@ CREATE TABLE IF NOT EXISTS connector_def_images (
 CREATE TABLE IF NOT EXISTS base_parts_received (
     part_number TEXT PRIMARY KEY
 );
+
+-- Planos de autos vistos desde arriba, con lo que mide de verdad cada uno
+-- (formato 8). Al elegir uno en un arnés, se copia en el archivo del arnés.
+CREATE TABLE IF NOT EXISTS car_plans (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    image       TEXT NOT NULL,
+    width_mm    REAL NOT NULL CHECK (width_mm > 0),
+    height_mm   REAL NOT NULL CHECK (height_mm > 0)
+);
+
+-- Imágenes de los planos de autos que usa este archivo, como data URL, por una
+-- clave que sale de su contenido (ver plan_images.rs). Aparte: pesan, y no
+-- viajan con cada edición.
+CREATE TABLE IF NOT EXISTS plan_images (
+    id          TEXT PRIMARY KEY,
+    data        TEXT NOT NULL
+);

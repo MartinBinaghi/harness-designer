@@ -12,7 +12,7 @@ const node = (id: number, kind: string) => ({ id, kind, termination: null, termi
 
 // X1 ECU (1, 2) — breakout 3 — X3 MOTOR (EE, FF); SP4 en el breakout.
 const revA = {
-  project: { name: "Motor", harness_code: "MOT-01", client: null, revision: "A", main_connector_instance_id: 1, markup_pct: 0, default_cut_margin_pct: 10, default_twist_pitch_factor: 8, fill_factor: 0.75, labor_hours: 0, labor_rate_usd: 0, cost_on_purchased: false, spare_pcts: {}, cut_round_mm: null, schematic_layout: {}, voltage_drop_limit_v: 0.5, ambient_temperature_c: 70 },
+  project: { name: "Motor", harness_code: "MOT-01", client: null, revision: "A", main_connector_instance_id: 1, markup_pct: 0, default_cut_margin_pct: 10, default_twist_pitch_factor: 8, fill_factor: 0.75, labor_hours: 0, labor_rate_usd: 0, cost_on_purchased: false, spare_pcts: {}, cut_round_mm: null, schematic_layout: {}, voltage_drop_limit_v: 0.5, ambient_temperature_c: 70, car_view: { plan: null, nodes: {}, routes: {} } },
   nodes: [node(1, "connector_end"), node(2, "connector_end"), node(3, "breakout")],
   segments: [
     { id: 1, node_a_id: 1, node_b_id: 3, length_mm: 300, twist_pitch_mm: null, covering_library_part_id: null, leaves_backward: false },

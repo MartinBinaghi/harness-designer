@@ -1,5 +1,5 @@
-import { memo, useMemo } from "react";
-import { curveD, pathLength, pieceD, pointAt, sampleCurve, strandsD, taperD, type PathPoint, type SegmentCurve } from "../../logic/diagramPath";
+import { memo } from "react";
+import { pathLength, pieceD, pointAt, strandsD, taperD, type DrawnPath, type PathPoint } from "../../logic/diagramPath";
 import { PIECE_MM, type SegmentEnd } from "./flowData";
 
 /**
@@ -17,10 +17,10 @@ const MAX_STRANDS = 9;
 /** Grosor en el dibujo; 0 si por el tramo todavía no pasa ningún cable. */
 export const tubeWidth = (diameterMm: number, pxPerMm: number) => (diameterMm > 0 ? Math.max(MIN_WIDTH, diameterMm * pxPerMm) : 0);
 
-export type Halo = "none" | "net" | "strong";
+export type Halo = "none" | "net" | "strong" | "short";
 
 interface Props {
-  curve: SegmentCurve;
+  drawn: DrawnPath;
   width: number;
   pxPerMm: number;
   covered: boolean;
@@ -29,9 +29,7 @@ interface Props {
   halo: Halo;
 }
 
-export const SegmentDrawing = memo(function SegmentDrawing({ curve, width, pxPerMm, covered, wireColors, ends, halo }: Props) {
-  const d = useMemo(() => curveD(curve), [curve]);
-  const path = useMemo(() => sampleCurve(curve), [curve]);
+export const SegmentDrawing = memo(function SegmentDrawing({ drawn: { d, points: path }, width, pxPerMm, covered, wireColors, ends, halo }: Props) {
   return (
     <>
       <path className={`dg-halo${halo === "none" ? "" : ` dg-halo-${halo}`}`} d={d} strokeWidth={Math.max(width, 3) + 8} />

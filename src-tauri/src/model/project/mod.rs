@@ -15,6 +15,7 @@ pub use dangling::{dangling_references, DanglingItem};
 pub use load::load;
 pub use save::save;
 
+use super::plan::CarView;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -49,6 +50,9 @@ pub struct Project {
     /// la capacidad de los cables (`calc::capacity`).
     #[serde(default = "default_ambient_temperature_c")]
     pub ambient_temperature_c: f64,
+    /// El arnés sobre el plano del auto (Diagram, "On the car").
+    #[serde(default)]
+    pub car_view: CarView,
 }
 
 /// 0,5 V: lo que admite la FAA AC 43.13-1B (tabla 11-6) para 14 V con carga continua.
@@ -268,6 +272,12 @@ pub struct AcceptedFinding {
 }
 
 impl ProjectData {
+    /// Las imágenes que tiene que llevar su archivo (`plan_images.rs`).
+    pub fn plan_images(&self) -> Vec<&str> {
+        let plan = self.project.car_view.plan.iter();
+        plan.map(|p| p.image.as_str()).collect()
+    }
+
     /// Proyecto nuevo, vacío, con los valores por defecto del plan (margen 10%,
     /// paso de trenzado 8 × D_bundle, llenado 0,75, markup 0%).
     pub fn empty() -> Self {
@@ -290,6 +300,7 @@ impl ProjectData {
                 schematic_layout: Default::default(),
                 voltage_drop_limit_v: DEFAULT_VOLTAGE_DROP_LIMIT_V,
                 ambient_temperature_c: DEFAULT_AMBIENT_TEMPERATURE_C,
+                car_view: Default::default(),
             },
             nodes: vec![],
             segments: vec![],

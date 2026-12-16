@@ -31,9 +31,15 @@
 }
 
 .diagram-canvas {
+  /* Lo que hay detrás de los textos del dibujo: el lienzo o, en el auto, la hoja del plano. */
+  --dg-canvas: var(--bg);
   flex: 1;
   min-height: 0;
   background: var(--bg);
+}
+
+.diagram-canvas.dg-on-car {
+  --dg-canvas: #fcfcfd;
 }
 
 /* Conector o masa: una caja invisible de tamaño fijo (BLOCK_SIZE), con la pieza
@@ -71,6 +77,12 @@
   left: 50%;
 }
 
+/* En el plano del auto: el bloque está centrado donde termina el cable. */
+.dg-back-center .dg-silhouette {
+  top: 50%;
+  left: 50%;
+}
+
 .dg-back-bottom .dg-silhouette {
   top: 100%;
   left: 50%;
@@ -84,16 +96,16 @@
   max-width: 190px;
   padding: 0 3px;
   /* El color del lienzo, para leerse donde pasa un tramo por debajo. */
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: color-mix(in srgb, var(--dg-canvas) 88%, transparent);
 }
 
-.dg-back-right .dg-block-text {
+.dg-text-left .dg-block-text {
   text-align: right;
 }
 
-.dg-back-right .dg-block-head,
-.dg-back-right .dg-block-facts,
-.dg-back-right .dg-tags {
+.dg-text-left .dg-block-head,
+.dg-text-left .dg-block-facts,
+.dg-text-left .dg-tags {
   justify-content: flex-end;
 }
 
@@ -184,6 +196,11 @@ path.cs-metal {
 
 .dg-block:hover .dg-silhouette-halo {
   opacity: 0.2;
+}
+
+/* Sin elegir no se ve, pero recibe el clic: también en el agujero de un ojal. */
+.dg-block:not(.dg-selected) .dg-silhouette-halo path {
+  fill-rule: nonzero;
 }
 
 .dg-selected .dg-silhouette-halo,
@@ -383,12 +400,17 @@ path.cs-metal {
   opacity: 0;
 }
 
-.react-flow__edge:hover .dg-halo:not(.dg-halo-net, .dg-halo-strong) {
+.react-flow__edge:hover .dg-halo:not(.dg-halo-net, .dg-halo-strong, .dg-halo-short) {
   opacity: 0.2;
 }
 
 .dg-halo.dg-halo-net {
   opacity: 0.3;
+}
+
+.dg-halo.dg-halo-short {
+  stroke: var(--error);
+  opacity: 0.55;
 }
 
 .dg-halo.dg-halo-strong {
@@ -422,7 +444,7 @@ path.cs-metal {
   color: var(--text-muted);
   line-height: 1.3;
   /* Fondo del lienzo para que un segmento que pase por debajo no tape el texto. */
-  background: var(--bg);
+  background: var(--dg-canvas);
   padding: 0 3px;
 }
 
@@ -440,7 +462,7 @@ path.cs-metal {
   line-height: 1.25;
   padding: 0 4px;
   /* El color del lienzo, para leerse donde pasa otro tramo por debajo. */
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: color-mix(in srgb, var(--dg-canvas) 88%, transparent);
   border: 1px solid transparent;
   border-radius: 2px;
   color: var(--text);
@@ -481,7 +503,7 @@ path.cs-metal {
   left: 50%;
   transform: translateX(-50%);
   padding: 0 3px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: color-mix(in srgb, var(--dg-canvas) 88%, transparent);
   font-family: var(--font-mono);
   font-size: 0.68rem;
   white-space: nowrap;
@@ -545,7 +567,7 @@ path.cs-metal {
   transform: none;
 }
 
-.dg-back-right .dg-block-head .react-flow__handle.dg-branch-handle {
+.dg-text-left .dg-block-head .react-flow__handle.dg-branch-handle {
   order: -1;
 }
 
@@ -566,10 +588,15 @@ path.cs-metal {
   position: static;
 }
 
-.dg-edge-action {
-  /* Fuera del flujo: si corriera la etiqueta al aparecer, el segundo clic de un doble clic caería al lado. */
+/* Fuera del flujo: si corrieran la etiqueta al aparecer, el segundo clic de un doble clic caería al lado. */
+.dg-edge-actions {
   position: absolute;
   left: calc(100% + 4px);
+  display: flex;
+  gap: 4px;
+}
+
+.dg-edge-action {
   font-size: 0.68rem;
   padding: 1px 5px;
   border: 1px solid var(--accent);
@@ -592,92 +619,7 @@ path.cs-metal {
   background: var(--surface);
 }
 
-/* Ventana de un nodo (doble clic): asignarle un conector o cargar su pinout. */
-.dg-dialog {
-  width: min(460px, 100vw - 48px);
-  max-width: none;
-  max-height: calc(100vh - 48px);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-}
-
-.dg-dialog-wide {
-  width: min(1240px, 100vw - 48px);
-}
-
-.dg-dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
-}
-
-.dg-dialog-frame {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 50px);
-}
-
-.dg-dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.35rem 0.4rem 0.35rem 1rem;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-/* Blanca sobre el azul del encabezado: con el fondo gris de los demás botones no se veía. */
-.dg-dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 30px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: inherit;
-}
-
-.dg-dialog-close svg {
-  width: 14px;
-  height: 14px;
-}
-
-.dg-dialog-close:hover:not(:disabled) {
-  border-color: currentColor;
-  background: rgb(255 255 255 / 18%);
-  color: inherit;
-}
-
-.dg-dialog-body {
-  flex: 1;
-  min-height: 0;
-  padding: 0.8rem 1rem;
-  overflow: auto;
-}
-
-.dg-dialog-body > .hint {
-  margin: 0 0 0.6rem;
-}
-
-.dg-dialog-foot {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.6rem 1rem;
-  border-top: 1px solid var(--border);
-}
-
-.dg-dialog-sub {
-  margin: 0 0 0.2rem;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  color: var(--text-muted);
-}
-
+/* Ventana de un nodo (doble clic): asignarle un conector o cargar su pinout. El marco, en dialog.css. */
 /* La cara del conector al lado del pinout; en una ventana angosta, arriba. */
 .dg-dialog-connector {
   display: flex;
@@ -712,24 +654,6 @@ path.cs-metal {
     flex: none;
     align-self: center;
   }
-}
-
-.dg-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  font-size: 0.88rem;
-}
-
-.dg-dialog-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--text-muted);
-}
-
-.dg-dialog-form .hint {
-  margin: -0.4rem 0 0;
 }
 
 /* Diagrama vacío: cómo empezar. */

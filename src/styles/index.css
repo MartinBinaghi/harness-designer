@@ -1,6 +1,8 @@
 /* Orden: lo general primero; cada pantalla después puede ajustar lo común. */
 @import "./base.css";
 @import "./controls.css";
+@import "./dialog.css";
+@import "./car-plan.css";
 @import "./shell.css";
 @import "./checks.css";
 @import "./panels.css";

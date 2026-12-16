@@ -56,6 +56,7 @@ pub const PROJECT: Format = Format {
         project_v7_to_v8,
         project_v8_to_v9,
         project_v9_to_v10,
+        project_v10_to_v11,
     ],
 };
 
@@ -71,6 +72,7 @@ pub const LIBRARY: Format = Format {
         library_v4_to_v5,
         library_v5_to_v6,
         library_v6_to_v7,
+        library_v7_to_v8,
     ],
 };
 
@@ -257,6 +259,13 @@ fn project_v9_to_v10(tx: &Transaction) -> rusqlite::Result<()> {
     )
 }
 
+/// El arnés sobre el plano del auto (pedido de Martin del 2026-12-15): el plano,
+/// dónde va cada nodo y por dónde dobla cada tramo. La tabla de la imagen
+/// (`plan_images`) la crea el esquema.
+fn project_v10_to_v11(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch("ALTER TABLE project ADD COLUMN car_view TEXT NOT NULL DEFAULT '{}';")
+}
+
 /// Ver `project_v0_to_v1`. Los grupos de pines de dispositivos se sacaron el
 /// 8/10 (el mismo nombre en dos vías ya indica pines en paralelo).
 fn library_v0_to_v1(tx: &Transaction) -> rusqlite::Result<()> {
@@ -360,6 +369,20 @@ fn library_v6_to_v7(tx: &Transaction) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Planos de autos, con sus imágenes (ver `project_v10_to_v11`).
+fn library_v7_to_v8(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE car_plans (
+             id          INTEGER PRIMARY KEY,
+             name        TEXT NOT NULL,
+             image       TEXT NOT NULL,
+             width_mm    REAL NOT NULL CHECK (width_mm > 0),
+             height_mm   REAL NOT NULL CHECK (height_mm > 0)
+         );
+         CREATE TABLE plan_images (id TEXT PRIMARY KEY, data TEXT NOT NULL);",
+    )
+}
+
 /// Solo para la migración de base (los archivos de la versión 0 vienen en
 /// varias formas); las siguientes dicen exactamente qué cambian.
 fn add_column_if_missing(
@@ -422,7 +445,10 @@ pub fn project_from_bytes(bytes: &[u8], name: &str) -> Result<Connection, String
 
 /// Un proyecto como los bytes de un archivo de proyecto en la versión actual
 /// (para congelarlo como revisión).
-pub fn project_to_bytes(data: &crate::model::project::ProjectData) -> Result<Vec<u8>, String> {
+pub fn project_to_bytes(
+    data: &crate::model::project::ProjectData,
+    images: &crate::plan_images::PlanImages,
+) -> Result<Vec<u8>, String> {
     let mut conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
     prepare_connection(&conn)?;
     conn.execute_batch(PROJECT.schema)
@@ -430,6 +456,7 @@ pub fn project_to_bytes(data: &crate::model::project::ProjectData) -> Result<Vec
     conn.pragma_update(None, "user_version", PROJECT.version())
         .map_err(|e| e.to_string())?;
     crate::model::project::save(&mut conn, data).map_err(|e| e.to_string())?;
+    images.write(&mut conn, &data.plan_images())?;
     let bytes = conn
         .serialize(rusqlite::MAIN_DB)
         .map_err(|e| e.to_string())?
@@ -736,11 +763,14 @@ mod tests {
     const PROJECT_SCHEMA_V8: &str = include_str!("../schema/history/project.v8.sql");
     /// Esquema de los proyectos en el formato 9 (temperatura del arnés, sin release).
     const PROJECT_SCHEMA_V9: &str = include_str!("../schema/history/project.v9.sql");
+    /// Esquema de los proyectos en el formato 10, tal cual salió (0.1.9 a 0.2.0).
+    const PROJECT_SCHEMA_V10: &str = include_str!("../schema/history/project.v10.sql");
     /// Esquema de las bibliotecas en el formato 4 (carga eléctrica, sin release).
     const LIBRARY_SCHEMA_V4: &str = include_str!("../schema/history/library.v4.sql");
     const LIBRARY_SCHEMA_V3: &str = include_str!("../schema/history/library.v3.sql");
     const LIBRARY_SCHEMA_V5: &str = include_str!("../schema/history/library.v5.sql");
     const LIBRARY_SCHEMA_V6: &str = include_str!("../schema/history/library.v6.sql");
+    const LIBRARY_SCHEMA_V7: &str = include_str!("../schema/history/library.v7.sql");
 
     /// Un proyecto como los que había antes del versionado: el esquema de
     /// octubre (con `format_version`, sin nombre de splice ni redondeo) y versión 0.
@@ -1023,7 +1053,7 @@ mod tests {
     #[test]
     fn a_project_survives_a_round_trip_through_bytes() {
         let data = project::test_fixtures::sample();
-        let bytes = project_to_bytes(&data).unwrap();
+        let bytes = project_to_bytes(&data, &Default::default()).unwrap();
         let conn = project_from_bytes(&bytes, "Rev A").unwrap();
         assert_eq!(project::load(&conn).unwrap(), data);
         assert!(project_from_bytes(b"not a database", "Rev X").is_err());
@@ -1212,6 +1242,50 @@ mod tests {
         assert_eq!(data.project.name, "Motor");
         drop(conn);
         for p in [format!("{path}.v9.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v10_project_and_a_v7_library_start_without_car_plans() {
+        let path = temp_path("v10.harness.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(PROJECT_SCHEMA_V10).unwrap();
+        conn.execute_batch(
+            "INSERT INTO project (id, name, harness_code) VALUES (1, 'Motor', 'MOT-01');",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        drop(conn);
+        let conn = open_project(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), PROJECT.version());
+        assert_eq!(
+            project::load(&conn).unwrap().project.car_view,
+            Default::default()
+        );
+        drop(conn);
+
+        let library = temp_path("v7-library.db");
+        let conn = Connection::open(&library).unwrap();
+        conn.execute_batch(LIBRARY_SCHEMA_V7).unwrap();
+        conn.execute_batch(
+            "INSERT INTO parts (id, part_number, name, category, purchase_unit) VALUES (1, 'DT06-2S', 'Mine', 'connector', 'unit');",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 7).unwrap();
+        drop(conn);
+        let conn = open_library(&library).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), LIBRARY.version());
+        let loaded = crate::model::library::load(&conn).unwrap();
+        assert!(loaded.car_plans.is_empty());
+        assert_eq!(loaded.parts[0].label(), "Mine");
+        drop(conn);
+        for p in [
+            format!("{path}.v10.bak"),
+            path,
+            format!("{library}.v7.bak"),
+            library,
+        ] {
             let _ = std::fs::remove_file(p);
         }
     }

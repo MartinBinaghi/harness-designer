@@ -13,6 +13,7 @@ pub use images::{copy_images, image, image_index, remove_orphan_images, set_imag
 pub use load::load;
 pub use save::{changes, save, save_changes};
 
+use super::plan::CarPlan;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -257,10 +258,21 @@ pub struct Library {
     pub accessory_defs: Vec<AccessoryDef>,
     pub t_mold_defs: Vec<TMoldDef>,
     pub signal_types: Vec<SignalType>,
+    /// Planos de autos, para poner un arnés encima (`model/plan.rs`).
+    #[serde(default)]
+    pub car_plans: Vec<CarPlan>,
     /// Números de parte de la biblioteca base que esta biblioteca ya recibió,
     /// ordenados (ver `base_library::merge`).
     #[serde(default)]
     pub base_parts_received: Vec<String>,
+}
+
+impl Library {
+    /// Las imágenes que tiene que llevar su archivo (`plan_images.rs`).
+    pub fn plan_images(&self) -> Vec<&str> {
+        let plans = self.car_plans.iter();
+        plans.map(|p| p.plan.image.as_str()).collect()
+    }
 }
 
 #[cfg(test)]

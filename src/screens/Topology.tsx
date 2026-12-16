@@ -9,7 +9,7 @@ import { buildTreeText } from "../logic/tree";
 import { FolderIcon, SaveIcon, TrashIcon } from "../components/icons";
 import { fileName, isChosenPath, pickFileToOpen, pickFileToSave } from "../platform/fileDialogs";
 import { folderOf, recentProjects, type RecentProject } from "../platform/recentProjects";
-import { deleteNode, deleteSegment, newNode, newSegment, nextId } from "../logic/projectEdit";
+import { deleteNode, deleteSegment, newNode, newSegment, nextId, updateSegment } from "../logic/projectEdit";
 
 interface Props {
   project: ProjectData | null;
@@ -145,12 +145,8 @@ export default function Topology({ project, setProject, loadProject, cancelProje
     else setProject(result);
   }
 
-  function updateSegment(id: number, patch: Partial<Segment>) {
-    if (!project) return;
-    setProject({
-      ...project,
-      segments: project.segments.map((s) => (s.id === id ? { ...s, ...patch } : s)),
-    });
+  function changeSegment(id: number, patch: Partial<Segment>) {
+    if (project) setProject(updateSegment(project, id, patch));
   }
 
   // El segmento nuevo cuelga un nodo suelto (sin segmentos) del conector
@@ -309,12 +305,12 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                   >
                     <td>{segment.id}</td>
                     <td>
-                      <select value={segment.node_a_id} onChange={(e) => updateSegment(segment.id, { node_a_id: Number(e.currentTarget.value) })}>
+                      <select value={segment.node_a_id} onChange={(e) => changeSegment(segment.id, { node_a_id: Number(e.currentTarget.value) })}>
                         {project.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
                       </select>
                     </td>
                     <td>
-                      <select value={segment.node_b_id} onChange={(e) => updateSegment(segment.id, { node_b_id: Number(e.currentTarget.value) })}>
+                      <select value={segment.node_b_id} onChange={(e) => changeSegment(segment.id, { node_b_id: Number(e.currentTarget.value) })}>
                         {project.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
                       </select>
                     </td>
@@ -322,7 +318,7 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                       <input
                         type="number"
                         value={segment.length_mm}
-                        onChange={(e) => updateSegment(segment.id, { length_mm: Number(e.currentTarget.value) })}
+                        onChange={(e) => changeSegment(segment.id, { length_mm: Number(e.currentTarget.value) })}
                       />
                     </td>
                     <td>
@@ -330,11 +326,11 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                         type="number"
                         value={segment.twist_pitch_mm ?? ""}
                         placeholder="(project default)"
-                        onChange={(e) => updateSegment(segment.id, { twist_pitch_mm: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
+                        onChange={(e) => changeSegment(segment.id, { twist_pitch_mm: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
                       />
                     </td>
                     <td>
-                      <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => updateSegment(segment.id, { covering_library_part_id: id })} />
+                      <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => changeSegment(segment.id, { covering_library_part_id: id })} />
                     </td>
                     <td>
                       <button className="icon-button" onClick={() => removeSegment(segment.id)} title="Delete" aria-label="Delete segment">

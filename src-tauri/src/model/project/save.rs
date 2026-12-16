@@ -28,8 +28,8 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
 
     let p = &data.project;
     tx.execute(
-        "INSERT INTO project (id, name, harness_code, client, revision, main_connector_instance_id, markup_pct, default_cut_margin_pct, default_twist_pitch_factor, fill_factor, labor_hours, labor_rate_usd, cost_on_purchased, spare_pcts, cut_round_mm, schematic_layout, voltage_drop_limit_v, ambient_temperature_c)
-         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+        "INSERT INTO project (id, name, harness_code, client, revision, main_connector_instance_id, markup_pct, default_cut_margin_pct, default_twist_pitch_factor, fill_factor, labor_hours, labor_rate_usd, cost_on_purchased, spare_pcts, cut_round_mm, schematic_layout, voltage_drop_limit_v, ambient_temperature_c, car_view)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             p.name,
             p.harness_code,
@@ -48,6 +48,7 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
             serde_json::to_string(&p.schematic_layout).expect("un mapa de números siempre se serializa"),
             p.voltage_drop_limit_v,
             p.ambient_temperature_c,
+            serde_json::to_string(&p.car_view).expect("números y textos siempre se serializan"),
         ],
     )?;
 

@@ -5,6 +5,7 @@ use super::{
     ContactDef, CoveringDef, DeviceDef, DeviceDefConnector, DeviceDefPin, Library, Part,
     SealPlugDef, SignalType, SpliceDef, TMoldDef, TMoldLeg, WireDef, WireDefConductor,
 };
+use crate::model::plan::{CarPlan, Plan};
 use rusqlite::{params, Connection, Result};
 
 pub fn load(conn: &Connection) -> Result<Library> {
@@ -276,6 +277,21 @@ pub fn load(conn: &Connection) -> Result<Library> {
         })?
         .collect::<Result<Vec<_>>>()?;
 
+    let car_plans = conn
+        .prepare("SELECT id, name, image, width_mm, height_mm FROM car_plans ORDER BY id")?
+        .query_map([], |row| {
+            Ok(CarPlan {
+                id: row.get(0)?,
+                plan: Plan {
+                    name: row.get(1)?,
+                    image: row.get(2)?,
+                    width_mm: row.get(3)?,
+                    height_mm: row.get(4)?,
+                },
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
     let base_parts_received = conn
         .prepare("SELECT part_number FROM base_parts_received ORDER BY part_number")?
         .query_map([], |row| row.get(0))?
@@ -294,6 +310,7 @@ pub fn load(conn: &Connection) -> Result<Library> {
         t_mold_defs,
         component_defs,
         signal_types,
+        car_plans,
         base_parts_received,
     })
 }

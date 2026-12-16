@@ -193,6 +193,7 @@ export const chapters: Chapter[] = [
             <tr><th>Devices</th><td>Equipos con pinout conocido (PDM, ECU). Se carga una vez y después se puede escribir "PDM30 OUT11" y el programa sabe qué pin es. Con <U>Paste pinout…</U> se pega la tabla desde Excel o PDF.</td></tr>
             <tr><th>Coverings</th><td>El termocontraíble.</td></tr>
             <tr><th>Boots</th><td>Los boots moldeados.</td></tr>
+            <tr><th>Car plans</th><td>Autos vistos desde arriba, para poner un arnés encima (capítulo 4).</td></tr>
             <tr><th>Color code</th><td>Los tipos de señal (5V+, GND, 12V+…) y el color que el programa le sugiere a cada uno.</td></tr>
           </tbody>
         </table>
@@ -213,7 +214,7 @@ export const chapters: Chapter[] = [
         <p>
           El arnés se arma con <strong>nodos</strong> (los extremos con conector, los breakouts, las masas) unidos por <strong>tramos</strong> con su largo. Lo más
           cómodo es dibujarlo en <U>Diagram</U>; <U>Topology</U> muestra lo mismo en tablas. El dibujo se acomoda a gusto y no está a escala: lo que vale es el largo
-          escrito. Con <U>To scale</U>, cada tramo se dibuja con su largo real: al arrastrar un nodo, llega hasta donde ese largo alcanza.
+          escrito. Con <U>View</U> → <U>To scale</U>, cada tramo se dibuja con su largo real: al arrastrar un nodo, llega hasta donde ese largo alcanza.
         </p>
         <table>
           <thead><tr><th>Un tramo…</th><th>Quiere decir</th></tr></thead>
@@ -244,6 +245,31 @@ export const chapters: Chapter[] = [
         </table>
         <p>
           <U>Distance from…</U> muestra a cuánto está cada punto del conector principal, para marcar la mesa desde un solo lugar.
+        </p>
+        <h3>El arnés sobre el plano del auto</h3>
+        <p>
+          Con <U>View</U> → <U>On the car</U> el arnés se ve encima del auto, visto desde arriba, para saber si cada cable llega a su lugar.
+        </p>
+        <ol>
+          <li>
+            <strong>Cargar el plano</strong> (una vez por auto): <U>Load a car plan…</U> y elegir un PDF o una imagen. Hay que decirle cuánto mide: la escala del
+            dibujo (si el PDF dice "1:11", la toma sola) o, con cualquier imagen, clic en dos puntos y la distancia real entre ellos. Queda en la biblioteca
+            (<U>Library</U> → <U>Car plans</U>), para los demás arneses del mismo auto.
+          </li>
+          <li>
+            <strong>Ubicar:</strong> arrastrar cada conector, masa y breakout a su lugar. Lo que todavía no se ubicó se ve más claro y sigue al anterior.
+          </li>
+          <li>
+            <strong>Hacerlo pasar por donde va:</strong> clic en un tramo y arrastrar uno de sus puntos celestes. Doble clic en un doblez lo saca.
+          </li>
+        </ol>
+        <p>
+          Con las dos puntas ubicadas, cada tramo dice si su largo alcanza: <U>fits</U> (justo), cuánto sobra (<U>spare</U>) o, en rojo, cuánto falta (<U>short</U>).
+          Con el tramo elegido, <U>Use … mm</U> toma como largo lo que mide en el plano. <strong>Es aproximado</strong>: el plano no ve las subidas ni las
+          vueltas. Los largos nunca cambian solos.
+        </p>
+        <p>
+          El plano viaja adentro del archivo del arnés: se ve también en otra PC. <U>Clear placement</U> borra las ubicaciones, no el arnés.
         </p>
         <h3>Termo, boots y moldes</h3>
         <ul>

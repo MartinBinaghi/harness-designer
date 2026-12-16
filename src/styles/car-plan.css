@@ -1,0 +1,155 @@
+/* Planos de autos: la ventana para cargarlos, su lista en la biblioteca y el arnés encima (Diagram, "On the car"). */
+
+.car-plan-form {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2rem;
+}
+
+.car-plan-form .dialog-form {
+  flex: 0 0 250px;
+}
+
+/* Una etiqueta que abre el selector de archivos, con cara de botón. */
+.dialog-form .button-like {
+  align-self: flex-start;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dialog-form .button-like:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.car-plan-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.car-plan-scale {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text);
+}
+
+.car-plan-scale input {
+  width: 6em;
+}
+
+.car-plan-size {
+  margin: 0;
+  font-weight: 600;
+}
+
+.car-plan-preview {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  /* Siempre con las proporciones del plano: el alto que queda en la ventana limita el ancho. Estirado, los puntos no caerían donde se hace clic. */
+  max-width: calc((100vh - 230px) * var(--ratio));
+  aspect-ratio: var(--ratio);
+  outline: 1px solid var(--border);
+}
+
+.car-plan-preview img,
+.car-plan-preview svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.car-plan-preview svg {
+  cursor: crosshair;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.car-plan-preview svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.car-plans img {
+  display: block;
+  width: 150px;
+  max-height: 90px;
+  object-fit: contain;
+  background: #fff;
+}
+
+/* El arnés encima del plano: este, debajo de todo y más claro. */
+.car-plan-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  max-width: none;
+  opacity: 0.55;
+  background: #fff;
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+
+/* Lo que el usuario todavía no puso en su lugar. */
+.dg-not-placed {
+  opacity: 0.5;
+}
+
+.dg-short {
+  color: var(--error);
+}
+
+.dg-bend {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: move;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.dg-bend-new {
+  opacity: 0.45;
+}
+
+.dg-bend-new:hover {
+  opacity: 1;
+}
+
+.car-plan-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+}
+
+.car-plan-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 200px;
+  padding: 0.5rem;
+}
+
+.car-plan-choices img {
+  width: 100%;
+  height: 100px;
+  object-fit: contain;
+  background: #fff;
+}
+
+.car-plan-choices .hint {
+  margin: 0;
+}

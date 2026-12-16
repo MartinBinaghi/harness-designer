@@ -1,12 +1,29 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+// @ts-expect-error type error without @types/node package
+import { readdirSync, readFileSync } from "node:fs";
 const host = process.env.TAURI_DEV_HOST;
+
+/**
+ * Lo que pdf.js busca por su nombre al leer un plano (platform/planFile.ts): los
+ * descompresores de hojas escaneadas, las letras estándar y las tablas de
+ * caracteres. Van con el programa, en `pdfjs/`; en desarrollo salen de node_modules.
+ */
+const pdfjsFiles: Plugin = {
+  name: "pdfjs-files",
+  generateBundle() {
+    for (const dir of ["wasm", "standard_fonts", "cmaps"]) {
+      const from = `node_modules/pdfjs-dist/${dir}`;
+      for (const file of readdirSync(from) as string[]) this.emitFile({ type: "asset", fileName: `pdfjs/${dir}/${file}`, source: readFileSync(`${from}/${file}`) });
+    }
+  },
+};
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  plugins: [react(), pdfjsFiles],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

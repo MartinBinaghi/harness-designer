@@ -30,7 +30,10 @@ CREATE TABLE IF NOT EXISTS project (
     voltage_drop_limit_v        REAL NOT NULL DEFAULT 0.5 CHECK (voltage_drop_limit_v > 0),
     -- temperatura del aire alrededor del arnés en uso (°C), para la capacidad
     -- de los cables: 70 °C por defecto (la de la tabla de la FAA)
-    ambient_temperature_c       REAL NOT NULL DEFAULT 70 CHECK (ambient_temperature_c > -60)
+    ambient_temperature_c       REAL NOT NULL DEFAULT 70 CHECK (ambient_temperature_c > -60),
+    -- el arnés sobre el plano del auto, JSON (model/plan.rs, CarView): el plano (su
+    -- imagen va en plan_images), dónde está cada nodo y por dónde dobla cada tramo, en mm
+    car_view                    TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS nodes (
@@ -212,4 +215,12 @@ CREATE TABLE IF NOT EXISTS revisions (
     frozen_at_ms    INTEGER NOT NULL,
     notes           TEXT NOT NULL DEFAULT '',
     snapshot        BLOB NOT NULL
+);
+
+-- Imágenes de los planos de autos que usa este archivo, como data URL, por una
+-- clave que sale de su contenido (ver plan_images.rs). Aparte: pesan, y no
+-- viajan con cada edición.
+CREATE TABLE IF NOT EXISTS plan_images (
+    id          TEXT PRIMARY KEY,
+    data        TEXT NOT NULL
 );

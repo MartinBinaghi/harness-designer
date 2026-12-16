@@ -1,10 +1,10 @@
 /**
- * Lee una imagen elegida por el usuario (PNG, JPG…) y la devuelve como data
- * URL achicada a `maxSide` px de lado, para guardarla dentro de la biblioteca
- * sin que pese de más (cada edición de la biblioteca guarda una copia en el
- * historial de deshacer).
+ * Imágenes elegidas por el usuario (PNG, JPG…): se achican y se pasan a WebP
+ * para guardarlas dentro de un archivo del programa sin que pesen de más.
  */
-export async function readImageAsDataUrl(file: File, maxSide = 800): Promise<string> {
+
+/** La imagen, achicada a `maxSide` px de lado si hace falta. */
+export async function readImage(file: File, maxSide: number): Promise<HTMLCanvasElement> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
@@ -17,5 +17,11 @@ export async function readImageAsDataUrl(file: File, maxSide = 800): Promise<str
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  return canvas.toDataURL("image/webp", 0.9);
+  return canvas;
 }
+
+/** Como data URL. */
+export const toWebp = (canvas: HTMLCanvasElement) => canvas.toDataURL("image/webp", 0.9);
+
+/** Una foto de conector: 800 px alcanzan para leer los números de las vías. */
+export const readImageAsDataUrl = async (file: File) => toWebp(await readImage(file, 800));

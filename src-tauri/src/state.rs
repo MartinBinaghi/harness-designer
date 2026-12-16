@@ -12,6 +12,7 @@ use crate::calc::{CostReport, ElectricalReport};
 use crate::checks::Finding;
 use crate::contacts::GaugeFacts;
 use crate::model::{library::Library, project::ProjectData};
+use crate::plan_images::PlanImages;
 use crate::topology::PinDestinations;
 use crate::undo::History;
 
@@ -45,6 +46,8 @@ pub struct AppState {
     /// historial: el autoguardado puede escribir solo lo que cambia. Si un
     /// guardado falla, queda en `false` y el siguiente escribe todo.
     pub library_in_sync: Mutex<bool>,
+    /// Imágenes de los planos de autos que se vieron en la sesión.
+    pub plan_images: PlanImages,
 }
 
 impl Default for AppState {
@@ -56,6 +59,7 @@ impl Default for AppState {
             project_path: Mutex::new(None),
             calc: Mutex::new(None),
             library_in_sync: Mutex::new(false),
+            plan_images: PlanImages::default(),
         }
     }
 }

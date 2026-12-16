@@ -4,6 +4,7 @@ use super::{
     AccessoryDef, ComponentDef, ConnectorDef, ContactDef, CoveringDef, DeviceDef, Library, Part,
     SealPlugDef, SpliceDef, TMoldDef, WireDef,
 };
+use crate::model::plan::CarPlan;
 use rusqlite::{params, Connection, Result, Transaction};
 use std::collections::{HashMap, HashSet};
 
@@ -39,22 +40,24 @@ pub fn save(conn: &mut Connection, library: &Library) -> Result<()> {
     tx.pragma_update(None, "defer_foreign_keys", true)?;
     for table in PART_TABLES
         .iter()
-        .chain(&["signal_types", "base_parts_received"])
+        .chain(&["signal_types", "car_plans", "base_parts_received"])
     {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
     write_parts(&tx, library, None)?;
     write_signal_types(&tx, library)?;
+    write_car_plans(&tx, library)?;
     write_base_parts_received(&tx, library)?;
     tx.commit()
 }
 
 /// Qué cambió entre dos estados de la biblioteca: las partes (con todas sus
-/// fichas) y si cambiaron los tipos de señal o las partes de la base recibidas.
+/// fichas) y si cambiaron los tipos de señal, los planos o las partes de la base recibidas.
 #[derive(Debug, Default, PartialEq)]
 pub struct LibraryChanges {
     pub parts: HashSet<i64>,
     pub signal_types: bool,
+    pub car_plans: bool,
     pub base_parts_received: bool,
 }
 
@@ -109,6 +112,7 @@ pub fn changes(before: &Library, after: &Library) -> LibraryChanges {
             .copied()
             .collect(),
         signal_types: before.signal_types != after.signal_types,
+        car_plans: before.car_plans != after.car_plans,
         base_parts_received: before.base_parts_received != after.base_parts_received,
     }
 }
@@ -121,7 +125,7 @@ pub fn save_changes(
     library: &Library,
     changes: &LibraryChanges,
 ) -> Result<()> {
-    if changes.parts.is_empty() && !changes.signal_types && !changes.base_parts_received {
+    if *changes == LibraryChanges::default() {
         return Ok(());
     }
     let tx = conn.transaction()?;
@@ -133,6 +137,10 @@ pub fn save_changes(
     if changes.signal_types {
         tx.execute("DELETE FROM signal_types", [])?;
         write_signal_types(&tx, library)?;
+    }
+    if changes.car_plans {
+        tx.execute("DELETE FROM car_plans", [])?;
+        write_car_plans(&tx, library)?;
     }
     if changes.base_parts_received {
         tx.execute("DELETE FROM base_parts_received", [])?;
@@ -374,6 +382,16 @@ fn write_signal_types(tx: &Transaction, library: &Library) -> Result<()> {
     Ok(())
 }
 
+fn write_car_plans(tx: &Transaction, library: &Library) -> Result<()> {
+    for CarPlan { id, plan } in &library.car_plans {
+        tx.execute(
+            "INSERT INTO car_plans (id, name, image, width_mm, height_mm) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, plan.name, plan.image, plan.width_mm, plan.height_mm],
+        )?;
+    }
+    Ok(())
+}
+
 fn write_base_parts_received(tx: &Transaction, library: &Library) -> Result<()> {
     for part_number in &library.base_parts_received {
         tx.execute(
@@ -389,6 +407,19 @@ mod tests {
     use super::*;
     use crate::db;
     use crate::model::library::*;
+    use crate::model::plan::Plan;
+
+    fn car_plan(id: i64) -> CarPlan {
+        CarPlan {
+            id,
+            plan: Plan {
+                name: "Corolla Cross".into(),
+                image: "abc".into(),
+                width_mm: 4620.0,
+                height_mm: 3267.0,
+            },
+        }
+    }
 
     #[test]
     fn round_trips_a_library_with_a_device_and_a_multiconductor_wire() {
@@ -588,6 +619,7 @@ mod tests {
                 name: "5V".into(),
                 default_color: "violeta".into(),
             }],
+            car_plans: vec![car_plan(4)],
             base_parts_received: vec!["DT04-2P".into(), "DT06-2S".into()],
         };
 
@@ -637,6 +669,7 @@ mod tests {
             name: "CAN".into(),
             default_color: "white".into(),
         });
+        after.car_plans.push(car_plan(1));
         after.base_parts_received.push("NEW-1".into());
 
         let changes = changes(&before, &after);
@@ -644,7 +677,7 @@ mod tests {
             changes.parts,
             HashSet::from([before.connector_defs[0].part_id, gone, new_id])
         );
-        assert!(changes.signal_types);
+        assert!(changes.signal_types && changes.car_plans);
         assert!(changes.base_parts_received);
         save_changes(&mut conn, &after, &changes).unwrap();
         assert_eq!(load(&conn).unwrap(), after);

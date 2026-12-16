@@ -1,4 +1,5 @@
 // Espejo de los structs serde en src-tauri/src/model/library.rs.
+import type { CarPlan } from "./plan";
 
 export type PartCategory =
   | "connector"
@@ -180,6 +181,8 @@ export interface Library {
   accessory_defs: AccessoryDef[];
   t_mold_defs: TMoldDef[];
   signal_types: SignalType[];
+  /** Planos de autos, para poner un arnés encima (Diagram, "On the car"). */
+  car_plans: CarPlan[];
   /** Números de parte de la biblioteca base que ya recibió (los maneja el núcleo; ver base_library/merge.rs). */
   base_parts_received: string[];
 }
@@ -198,6 +201,7 @@ export function emptyLibrary(): Library {
     accessory_defs: [],
     t_mold_defs: [],
     signal_types: [],
+    car_plans: [],
     base_parts_received: [],
   };
 }

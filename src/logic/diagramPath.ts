@@ -134,7 +134,22 @@ export interface PathPoint extends XY {
   tangent: XY;
 }
 
+/** Un tramo listo para dibujar, relativo a su comienzo: su trazo de SVG y los puntos por los que pasa. */
+export interface DrawnPath {
+  d: string;
+  points: PathPoint[];
+}
+
 const CURVE_STEPS = 40;
+
+/** Cada punto con su distancia al comienzo y hacia dónde va. */
+function measured(points: XY[]): PathPoint[] {
+  let s = 0;
+  return points.map((p, i) => {
+    if (i > 0) s += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+    return { ...p, s, tangent: unit(minus(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)])) };
+  });
+}
 
 /** La curva en puntos seguidos, para ubicar cosas encima de ella. */
 export function sampleCurve({ p0, p1, p2, p3, end }: SegmentCurve): PathPoint[] {
@@ -146,11 +161,31 @@ export function sampleCurve({ p0, p1, p2, p3, end }: SegmentCurve): PathPoint[] 
     points.push({ x: w0 * p0.x + w1 * p1.x + w2 * p2.x + w3 * p3.x, y: w0 * p0.y + w1 * p1.y + w2 * p2.y + w3 * p3.y });
   }
   points.push(end);
-  let s = 0;
-  return points.map((p, i) => {
-    if (i > 0) s += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
-    return { ...p, s, tangent: unit(minus(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)])) };
-  });
+  return measured(points);
+}
+
+export const drawnCurve = (curve: SegmentCurve): DrawnPath => ({ d: curveD(curve), points: sampleCurve(curve) });
+
+/** Un recorrido de punto a punto (en el plano del auto), con las esquinas redondeadas. Empieza en 0, 0. */
+export function roundedPath(corners: XY[], radius: number): DrawnPath {
+  const points: XY[] = [corners[0]];
+  let d = `M${at(corners[0])}`;
+  for (let i = 1; i < corners.length - 1; i++) {
+    const [before, corner, after] = [corners[i - 1], corners[i], corners[i + 1]];
+    const [back, ahead] = [minus(before, corner), minus(after, corner)];
+    // La vuelta nunca se come más de la mitad de cada pedazo: la otra es de la esquina de al lado.
+    const reach = Math.min(radius, Math.hypot(back.x, back.y) / 2, Math.hypot(ahead.x, ahead.y) / 2);
+    const [from, to] = [plus(corner, unit(back), reach), plus(corner, unit(ahead), reach)];
+    d += `L${at(from)}Q${at(corner)} ${at(to)}`;
+    for (let step = 0; step <= 6; step++) {
+      const t = step / 6;
+      const u = 1 - t;
+      points.push({ x: u * u * from.x + 2 * u * t * corner.x + t * t * to.x, y: u * u * from.y + 2 * u * t * corner.y + t * t * to.y });
+    }
+  }
+  const last = corners[corners.length - 1];
+  points.push(last);
+  return { d: `${d}L${at(last)}`, points: measured(points) };
 }
 
 export const pathLength = (path: PathPoint[]) => path[path.length - 1].s;

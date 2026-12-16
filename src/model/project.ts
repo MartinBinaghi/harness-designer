@@ -1,4 +1,5 @@
 // Espejo de los structs serde en src-tauri/src/model/project.rs.
+import type { CarView } from "./plan";
 
 export interface Project {
   name: string;
@@ -24,6 +25,8 @@ export interface Project {
   voltage_drop_limit_v: number;
   /** Temperatura del aire alrededor del arnés en uso (°C), para la capacidad de los cables; 70 por defecto. */
   ambient_temperature_c: number;
+  /** El arnés sobre el plano del auto (Diagram, "On the car"). */
+  car_view: CarView;
 }
 
 /** Dónde dejó el usuario un bloque del esquema y, si lo eligió, por qué lado salen sus cables. */

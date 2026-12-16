@@ -2,6 +2,7 @@
 
 use super::load::wire_end;
 use super::*;
+use crate::model::plan::Plan;
 
 pub(crate) fn sample() -> ProjectData {
     ProjectData {
@@ -29,6 +30,16 @@ pub(crate) fn sample() -> ProjectData {
                 },
             )]
             .into(),
+            car_view: CarView {
+                plan: Some(Plan {
+                    name: "Corolla Cross".into(),
+                    image: "abc".into(),
+                    width_mm: 4620.0,
+                    height_mm: 3267.0,
+                }),
+                nodes: [(1, [100.0, 250.5])].into(),
+                routes: [(1, vec![[300.0, 250.5], [300.0, 700.0]])].into(),
+            },
             voltage_drop_limit_v: crate::model::project::DEFAULT_VOLTAGE_DROP_LIMIT_V,
             ambient_temperature_c: crate::model::project::DEFAULT_AMBIENT_TEMPERATURE_C,
         },

@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::db;
 use crate::model::project::{self, ProjectData};
+use crate::plan_images::PlanImages;
 
 /// Lo que se muestra de cada revisión (sin la copia).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +54,7 @@ pub fn freeze(
     label: &str,
     notes: &str,
     data: &ProjectData,
+    images: &PlanImages,
 ) -> Result<i64, String> {
     let label = label.trim();
     if label.is_empty() {
@@ -61,7 +63,7 @@ pub fn freeze(
     if label_taken(conn, label)? {
         return Err(format!("there's already a revision {label} in this file"));
     }
-    let bytes = db::project_to_bytes(data)?;
+    let bytes = db::project_to_bytes(data, images)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -156,15 +158,16 @@ mod tests {
 
     #[test]
     fn a_frozen_revision_comes_back_as_it_was() {
+        let images = PlanImages::default();
         let mut conn = file();
         let mut data = sample();
         project::save(&mut conn, &data).unwrap();
-        let a = freeze(&conn, " A ", "First delivery", &data).unwrap();
+        let a = freeze(&conn, " A ", "First delivery", &data, &images).unwrap();
 
         // Seguir editando y guardar no cambia la revisión.
         data.project.name = "Changed".into();
         project::save(&mut conn, &data).unwrap();
-        let b = freeze(&conn, "B", "", &data).unwrap();
+        let b = freeze(&conn, "B", "", &data, &images).unwrap();
         assert_eq!(load(&conn, a).unwrap(), sample());
         assert_eq!(load(&conn, b).unwrap().project.name, "Changed");
 
@@ -179,10 +182,10 @@ mod tests {
         assert!(listed[0].size_bytes > 0);
 
         // El nombre no se repite ni queda vacío.
-        assert!(freeze(&conn, "A", "", &data)
+        assert!(freeze(&conn, "A", "", &data, &images)
             .unwrap_err()
             .contains("already"));
-        assert!(freeze(&conn, "  ", "", &data).is_err());
+        assert!(freeze(&conn, "  ", "", &data, &images).is_err());
 
         // La copia es un archivo de proyecto entero: exportada, se abre sola.
         let (label, bytes) = snapshot(&conn, a).unwrap();
@@ -197,12 +200,13 @@ mod tests {
 
     #[test]
     fn save_as_takes_the_revisions_along_and_drops_the_overwritten_ones() {
+        let images = PlanImages::default();
         let data = sample();
         let from = file();
-        freeze(&from, "A", "", &data).unwrap();
-        freeze(&from, "B", "", &data).unwrap();
+        freeze(&from, "A", "", &data, &images).unwrap();
+        freeze(&from, "B", "", &data, &images).unwrap();
         let mut to = file();
-        freeze(&to, "Z", "another harness", &data).unwrap();
+        freeze(&to, "Z", "another harness", &data, &images).unwrap();
 
         replace_all(Some(&from), &mut to).unwrap();
         assert_eq!(

@@ -1,10 +1,12 @@
 import type { ConnectorInstance, Finding, Node, ProjectData, Segment, Selection } from "../../model/project";
 import type { ConnectorDef, Library } from "../../model/library";
 import type { CostReport } from "../../model/calc";
+import type { PlanPoint } from "../../model/plan";
 import { MIL } from "../../components/ConnectorFaceView";
 import { connectorFace, type ConnectorFace } from "../../logic/connectorFace";
 import { connectorSilhouette, NO_PART, RING, silhouetteScale, type Silhouette } from "../../logic/connectorSilhouette";
 import { infoFor } from "../../logic/nodeLabels";
+import type { XY } from "../../logic/diagramPath";
 import { componentName, connectorName, spliceName } from "../../logic/names";
 import { insulationColor } from "../../logic/sheets";
 import { isBlock } from "../../logic/diagramLayout";
@@ -73,6 +75,16 @@ export interface HarnessNodeData extends Record<string, unknown> {
   issue: Issue | null;
   /** A escala: hacia dónde sale, en cada punta, el tramo que llega a este nodo. */
   scaled: Pick<ScaledNode, "entry" | "exit"> | null;
+  /** En el plano del auto; null en las otras vistas. */
+  car: NodeOnCar | null;
+}
+
+/** Un nodo en el plano del auto. */
+export interface NodeOnCar {
+  /** Lo ubicó el usuario (si no, va más tenue, siguiendo al anterior). */
+  placed: boolean;
+  /** Lo primero que encuentran sus cables: un doblez del tramo; null = el nodo al que mira. */
+  toward: XY | null;
 }
 
 /** Píxeles por milímetro de diámetro en el dibujo libre (a escala, los mismos que los largos). */
@@ -150,7 +162,19 @@ export interface SegmentInfo {
   issue: Issue | null;
 }
 
+/** Un tramo en el plano del auto. */
+export interface SegmentOnCar {
+  pxPerMm: number;
+  /** Por dónde dobla, en el dibujo, desde su nodo A. */
+  route: XY[];
+  /** Sus dos puntas están en su lugar: recién ahí lo que mide en el plano quiere decir algo. */
+  placed: boolean;
+  onRoute: (route: XY[]) => void;
+}
+
 export interface SegmentEdgeData extends SegmentInfo, Record<string, unknown> {
+  /** En el plano del auto; null en las otras vistas. */
+  car: SegmentOnCar | null;
   onSelect: () => void;
   onLengthChange: (mm: number) => void;
   onSplit: () => void;
@@ -164,10 +188,20 @@ export interface DiagramView {
   mainConnector: ConnectorInstance | undefined;
   /** A escala: píxeles por mm; null en el dibujo libre. */
   scale: number | null;
+  /** Sobre el plano del auto. */
+  onCar: boolean;
 }
 
 /** La cara de cada conector: buscarla entre los arreglos militares no es gratis y la ficha no cambia. */
 const faces = new WeakMap<ConnectorDef, ConnectorFace | null>();
+
+/** El doblez del recorrido más cercano a un nodo, en el tramo por donde le llegan los cables (plano del auto); null si va derecho. */
+export function nearestBend(project: ProjectData, tree: RootedTree, nodeId: number): PlanPoint | null {
+  const facing = facingOf(tree, nodeId);
+  const seg = project.segments.find((s) => (s.node_a_id === nodeId && s.node_b_id === facing) || (s.node_b_id === nodeId && s.node_a_id === facing));
+  const route = (seg && project.project.car_view.routes[seg.id]) ?? [];
+  return (seg?.node_a_id === nodeId ? route[0] : route[route.length - 1]) ?? null;
+}
 
 /** Cómo se ve lo que hay en un nodo, o null si es un punto del recorrido. */
 function silhouetteAt(project: ProjectData, library: Library, nodeId: number): Silhouette | null {
@@ -185,7 +219,7 @@ function silhouetteAt(project: ProjectData, library: Library, nodeId: number): S
 }
 
 /** Hacia dónde mira la parte de atrás de un conector: de donde le llega el tronco o, en el principal, su primera rama. */
-const facingOf = (tree: RootedTree, nodeId: number) => tree.parent.get(nodeId)?.id ?? tree.children.get(nodeId)?.[0];
+export const facingOf = (tree: RootedTree, nodeId: number) => tree.parent.get(nodeId)?.id ?? tree.children.get(nodeId)?.[0];
 
 /** Datos de un nodo: bloque de conector o masa (aunque no tenga nada asignado), o punto. */
 export function nodeData(project: ProjectData, library: Library, n: Node, tree: RootedTree, view: DiagramView): HarnessNodeData {
@@ -222,6 +256,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, tree: 
     isMain: false,
     gender: null as string | null,
     scaled: null,
+    car: null,
   };
   if (connectors.length > 0) {
     return {
@@ -280,7 +315,7 @@ export function segmentData(
   report: CostReport | null,
   highlight: { wire: Set<number>; net: Set<number> },
   tree: RootedTree,
-  view: Pick<DiagramView, "selection" | "issues" | "scale">,
+  view: Pick<DiagramView, "selection" | "issues" | "scale" | "onCar">,
 ): SegmentInfo {
   const infoOf = (id: number) => report?.segment_diameters.find((x) => x.segment_id === id);
   const diameterOf = (id: number) => infoOf(id)?.final_diameter_mm ?? 0;
@@ -303,7 +338,11 @@ export function segmentData(
     diameterMm: diameter,
     covered: s.covering_library_part_id !== null,
     wireColors: project.wire_instances.filter((w) => wires.has(w.id)).map((w) => insulationColor(w.color)),
-    ends: [s.node_a_id, s.node_b_id].map((id) => segmentEnd(project, library, s, id, tree, report, view.scale, diameterOf)) as [SegmentEnd, SegmentEnd],
+    ends: [s.node_a_id, s.node_b_id].map((id) => {
+      const end = segmentEnd(project, library, s, id, tree, report, view.scale, diameterOf);
+      // En el plano del auto, las ramas de un breakout salen para cualquier lado: sin la pieza que las junta.
+      return view.onCar && !end.block ? { ...end, piece: null } : end;
+    }) as [SegmentEnd, SegmentEnd],
     markers,
     highlight: highlight.wire.has(s.id) ? "wire" : highlight.net.has(s.id) ? "net" : "none",
     selected: sameSelection(view.selection, { kind: "segment", id: s.id }),

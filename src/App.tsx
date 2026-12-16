@@ -421,6 +421,7 @@ export default function App() {
                 report={report}
                 projectRevision={projectStatus.revision}
                 library={library}
+                setLibrary={setLibrary}
                 findings={activeFindings}
                 selection={selection}
                 onSelect={setSelection}

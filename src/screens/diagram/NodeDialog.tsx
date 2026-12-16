@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { usedCavities } from "../../logic/projectEdit";
 import { connectorName } from "../../logic/names";
-import { CloseIcon } from "../../components/icons";
 import { ConnectorPartSelect } from "../../components/ConnectorPartSelect";
 import { ConnectorPinout } from "../../components/ConnectorPinout";
 import { ConnectorViews } from "../../components/ConnectorViews";
+import { Dialog } from "../../components/Dialog";
 import type { ProjectData, Selection } from "../../model/project";
 import { partNameAndNumber, type ConnectorChoice, type Library } from "../../model/library";
 import type { CostReport, GaugeFacts, PinDestinations } from "../../model/calc";
@@ -30,13 +30,6 @@ export function NodeDialog({ project, setProject, library, report, destinations,
   /** Ir a otra pestaña. */
   onOpen: (tab: "Library" | "Connectors") => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
-  // Solo cierra un clic que empieza y termina afuera: seleccionar texto
-  // arrastrando hasta el borde de la ventana no la cierra.
-  const pressedOutside = useRef(false);
   const [choice, setChoice] = useState<ConnectorChoice | null>(null);
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,7 +47,7 @@ export function NodeDialog({ project, setProject, library, report, destinations,
     const def = library.connector_defs.find((d) => d.part_id === connector.library_part_id);
     body = (
       <>
-        <p className="dg-dialog-sub">
+        <p className="dialog-sub">
           {partNameAndNumber(library, connector.library_part_id)}
           {/* Con nombre, ya lo dice. */}
           {def && !library.parts.find((p) => p.id === connector.library_part_id)?.name ? ` · ${[def.series, `${def.cavities.length}-way`, def.gender].filter(Boolean).join(" ")}` : ""}
@@ -87,7 +80,7 @@ export function NodeDialog({ project, setProject, library, report, destinations,
   } else if (node.kind === "connector_end") {
     body = (
       <form
-        className="dg-dialog-form"
+        className="dialog-form"
         onSubmit={(e) => {
           e.preventDefault();
           if (choice) onAssign(choice.partId, name.trim(), choice.deviceConnectorId);
@@ -124,23 +117,12 @@ export function NodeDialog({ project, setProject, library, report, destinations,
 
   const title = connector ? `${connectorName(connector)} · pinout` : node.kind === "connector_end" ? "Connector for this end" : `Node ${nodeId}`;
   return (
-    <dialog
-      ref={dialog}
-      className={connector ? "dg-dialog dg-dialog-wide" : "dg-dialog"}
-      aria-label={title}
-      onClose={(e) => e.target === e.currentTarget && onClose()}
-      onMouseDown={(e) => (pressedOutside.current = e.target === e.currentTarget)}
-      onClick={(e) => pressedOutside.current && e.target === e.currentTarget && onClose()}
-    >
-      <div className="dg-dialog-frame">
-        <div className="dg-dialog-head">
-          <span>{title}</span>
-          <button className="dg-dialog-close" onClick={onClose} title="Close (Esc)" aria-label="Close">
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="dg-dialog-body">{body}</div>
-        <div className="dg-dialog-foot">
+    <Dialog
+      title={title}
+      wide={!!connector}
+      onClose={onClose}
+      foot={
+        <>
           {connector && (
             <button onClick={() => goTo("Connectors")} title="Its part, termination, status, paste a pinout…">
               More in Connectors
@@ -148,8 +130,10 @@ export function NodeDialog({ project, setProject, library, report, destinations,
           )}
           <span style={{ flex: 1 }} />
           <button className={connector ? "button-primary" : undefined} onClick={onClose}>{connector ? "Done" : "Close"}</button>
-        </div>
-      </div>
-    </dialog>
+        </>
+      }
+    >
+      {body}
+    </Dialog>
   );
 }

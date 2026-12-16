@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CostReport, ElectricalReport, RouteLeg, WireCutLength, WireElectrical } from "../model/calc";
 import { swatchBackground } from "../logic/sheets";
-import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
+import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, updateSegment, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
 import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireEnd, WireInstance } from "../model/project";
 import { partLabel, type Library } from "../model/library";
 import { EndEditor } from "../components/EndEditor";
@@ -524,7 +524,7 @@ export default function Inspector({ project, setProject, library, selection, onS
   } else if (selection.kind === "segment") {
     const seg = project.segments.find((s) => s.id === selection.id);
     if (seg) {
-      const set = (patch: Partial<typeof seg>) => setProject(patchItem(project, "segments", seg.id, patch));
+      const set = (patch: Partial<typeof seg>) => setProject(updateSegment(project, seg.id, patch));
       title = `Segment S${seg.id}`;
       fields = (
         <>

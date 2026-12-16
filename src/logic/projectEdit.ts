@@ -7,6 +7,7 @@
 import type { CableInstance, CavityAssignment, ConnectorInstance, Finding, Node, ProjectData, Segment, WireEnd, WireInstance } from "../model/project";
 import { devicePinName, type Library } from "../model/library.ts";
 import type { GaugeFacts } from "../model/calc";
+import { pruneCarView, setRoute } from "./carView.ts";
 import { nodeLabel } from "./nodeLabels.ts";
 import { componentName, connectorName, groundName, hasName, pinName, spliceName } from "./names.ts";
 import { BLOCK_SIZE, POINT_SIZE, ROW_HEIGHT, isBlock, rootNodeId } from "./diagramLayout.ts";
@@ -116,13 +117,20 @@ export function setSegmentLength(project: ProjectData, segmentId: number, length
   return { ...project, segments: project.segments.map((s) => (s.id === segmentId ? { ...s, length_mm: lengthMm } : s)) };
 }
 
+/** Cambia datos de un tramo. Si cambia por dónde va, en el plano del auto se olvida por dónde doblaba: era otro recorrido. */
+export function updateSegment(project: ProjectData, id: number, patch: Partial<Segment>): ProjectData {
+  const next = patchItem(project, "segments", id, patch);
+  return patch.node_a_id === undefined && patch.node_b_id === undefined ? next : setRoute(next, id, []);
+}
+
 /**
  * Parte un segmento en dos con un breakout en el medio (largos redondeados a
  * mm, la suma no cambia). Los splices/componentes que estaban sobre el
  * segmento quedan en el tramo que les toca, a la misma distancia real del
  * nodo A. El tramo nuevo copia paso de trenzado y cobertura, y sale del
  * breakout nuevo hacia adelante. Un boot de breakout que iba sobre la mitad B
- * pasa a ir sobre el tramo nuevo.
+ * pasa a ir sobre el tramo nuevo. En el plano del auto, por dónde doblaba se
+ * pierde: si se parte desde ahí, lo reparte el diagrama (`splitRoute`).
  */
 export function splitSegment(project: ProjectData, segmentId: number, position: { x: number; y: number } | null): { project: ProjectData; nodeId: number } | string {
   const seg = project.segments.find((s) => s.id === segmentId);
@@ -143,9 +151,11 @@ export function splitSegment(project: ProjectData, segmentId: number, position: 
   };
 
   const breakout = newNode(mid, "breakout", position ? Math.round(position.x) : null, position ? Math.round(position.y) : null);
+  const { [seg.id]: _, ...routes } = project.project.car_view.routes;
   return {
     project: {
       ...project,
+      project: { ...project.project, car_view: { ...project.project.car_view, routes } },
       // Del lado de node_b el tramo pasa a ser `second`: un boot de ese nodo que lo apretaba lo sigue apretando.
       nodes: [...project.nodes.map((n) => (n.id === seg.node_b_id ? { ...n, termination_segment_ids: n.termination_segment_ids.map((id) => (id === seg.id ? second.id : id)) } : n)), breakout],
       segments: project.segments.flatMap((s) => (s.id === seg.id ? [first, second] : [s])),
@@ -159,11 +169,11 @@ export function splitSegment(project: ProjectData, segmentId: number, position: 
 export function deleteSegment(project: ProjectData, segmentId: number): ProjectData | string {
   const onIt = [...project.splice_instances.filter((x) => x.segment_id === segmentId).map(spliceName), ...project.component_instances.filter((x) => x.segment_id === segmentId).map(componentName)];
   if (onIt.length > 0) return `Segment has ${onIt.join(", ")} on it — move or delete ${onIt.length === 1 ? "it" : "them"} first.`;
-  return {
+  return pruneCarView({
     ...project,
     nodes: project.nodes.map((n) => ({ ...n, termination_segment_ids: n.termination_segment_ids.filter((id) => id !== segmentId) })),
     segments: project.segments.filter((s) => s.id !== segmentId),
-  };
+  });
 }
 
 /**
@@ -258,13 +268,13 @@ export function deleteNode(project: ProjectData, nodeId: number): ProjectData | 
   const onSegments = (x: { segment_id: number | null }) => x.segment_id !== null && segIds.has(x.segment_id);
   const blocked = [...project.splice_instances.filter(onSegments).map(spliceName), ...project.component_instances.filter(onSegments).map(componentName)];
   if (blocked.length > 0) return `A segment of this node has ${blocked.join(", ")} on it — move ${blocked.length === 1 ? "it" : "them"} first.`;
-  return {
+  return pruneCarView({
     ...project,
     nodes: project.nodes
       .filter((n) => n.id !== nodeId)
       .map((n) => ({ ...n, termination_segment_ids: n.termination_segment_ids.filter((id) => !segIds.has(id)) })),
     segments: project.segments.filter((s) => !segIds.has(s.id)),
-  };
+  });
 }
 
 const TERMINATION_FROM_SUGGESTED: Record<string, ConnectorInstance["termination"]> = {

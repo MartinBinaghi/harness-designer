@@ -1,4 +1,5 @@
 import type { Library, Part, PartCategory } from "../model/library";
+import type { Plan } from "../model/plan";
 import { nextId } from "./projectEdit";
 
 /** Ediciones de la biblioteca sin React: partes nuevas, borrar, cambiar campos, contraparte. */
@@ -78,3 +79,6 @@ export function setCounterpart(library: Library, partId: number, counterpartId: 
     }),
   };
 }
+
+/** Un plano de auto nuevo. */
+export const addCarPlan = (library: Library, plan: Plan): Library => ({ ...library, car_plans: [...library.car_plans, { id: nextId(library.car_plans.map((c) => c.id)), plan }] });

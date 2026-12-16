@@ -9,6 +9,7 @@ mod db;
 mod demo;
 mod gauge;
 mod model;
+mod plan_images;
 mod recovery;
 mod revisions;
 mod settings;
@@ -46,6 +47,7 @@ fn use_library_file(
     // guardan, por si se deshace el borrado). Si no se pueden limpiar, se
     // limpian la próxima vez: no impide abrir.
     let _ = model::library::remove_orphan_images(&conn);
+    state.plan_images.read(&conn)?;
     *state.library.lock().unwrap() = History::new(library.clone());
     *state.library_path.lock().unwrap() = Some(path.to_string());
     *state.library_in_sync.lock().unwrap() = true;
@@ -205,6 +207,10 @@ fn save_library(path: String, app: AppHandle, state: State<AppState>) -> Result<
         model::library::copy_images(&source, &mut target)
             .map_err(|e| format!("The library was saved, but not its connector photos: {e}"))?;
     }
+    state
+        .plan_images
+        .write(&mut target, &history.get().plan_images())
+        .map_err(|e| format!("The library was saved, but not its car plans: {e}"))?;
     *state.library_path.lock().unwrap() = Some(path.clone());
     *state.library_in_sync.lock().unwrap() = true;
     remember_library(&app, &path);
@@ -229,11 +235,14 @@ fn autosave(state: &AppState, before: &Library, after: &Library) -> Option<Strin
     let result = db::library_for_saving(&path).and_then(|mut conn| {
         if *in_sync {
             let changes = model::library::changes(before, after);
-            model::library::save_changes(&mut conn, after, &changes)
+            model::library::save_changes(&mut conn, after, &changes).map_err(|e| e.to_string())?;
+            if !changes.car_plans {
+                return Ok(());
+            }
         } else {
-            model::library::save(&mut conn, after)
+            model::library::save(&mut conn, after).map_err(|e| e.to_string())?;
         }
-        .map_err(|e| e.to_string())
+        state.plan_images.write(&mut conn, &after.plan_images())
     });
     *in_sync = result.is_ok();
     result
@@ -260,14 +269,20 @@ fn library_step(state: &AppState, undo: bool) -> LibraryChange {
     }
 }
 
+/// Un arnés y la imagen de su plano.
+fn load_project_file(state: &AppState, path: &str) -> Result<ProjectData, String> {
+    let conn = db::open_project(path)?;
+    state.plan_images.read(&conn)?;
+    model::project::load(&conn).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn open_project(
     path: String,
     app: AppHandle,
     state: State<AppState>,
 ) -> Result<ProjectData, String> {
-    let conn = db::open_project(&path)?;
-    let project = model::project::load(&conn).map_err(|e| e.to_string())?;
+    let project = load_project_file(&state, &path)?;
     *state.project.lock().unwrap() = Some(History::new(project.clone()));
     remember_project(&app, &path);
     *state.project_path.lock().unwrap() = Some(path);
@@ -292,8 +307,7 @@ async fn open_last_project(app: AppHandle, state: State<'_, AppState>) -> Result
     if guard.is_some() {
         return Ok(false);
     }
-    let opened = db::open_project(&path)
-        .and_then(|conn| model::project::load(&conn).map_err(|e| e.to_string()))
+    let opened = load_project_file(&state, &path)
         .map_err(|e| format!("Couldn't open the last harness ({path}): {e}"))?;
     *guard = Some(History::new(opened));
     *state.project_path.lock().unwrap() = Some(path);
@@ -354,6 +368,10 @@ fn save_to(
     }
     let mut conn = db::project_for_saving(path)?;
     model::project::save(&mut conn, history.get()).map_err(|e| e.to_string())?;
+    state
+        .plan_images
+        .write(&mut conn, &history.get().plan_images())
+        .map_err(|e| format!("the harness was written, but not its car plan: {e}"))?;
     // "Save as" a otro archivo: las revisiones congeladas viajan con el arnés.
     let previous = state.project_path.lock().unwrap().clone();
     if previous.as_deref() != Some(path) {
@@ -421,7 +439,13 @@ fn freeze_revision(
         history.edit(next);
     }
     save_to(&app, &state, history, &path)?;
-    revisions::freeze(&db::open_project(&path)?, &label, &notes, history.get())?;
+    revisions::freeze(
+        &db::open_project(&path)?,
+        &label,
+        &notes,
+        history.get(),
+        &state.plan_images,
+    )?;
     Ok(history.get().clone())
 }
 
@@ -478,8 +502,10 @@ fn recover_project(app: AppHandle, state: State<AppState>) -> Result<CurrentProj
     let in_file = r
         .path
         .as_deref()
-        .and_then(|p| db::open_project(p).ok())
-        .and_then(|conn| model::project::load(&conn).ok());
+        .and_then(|p| load_project_file(&state, p).ok());
+    if let Some(image) = r.plan_image {
+        let _ = state.plan_images.add(image);
+    }
     let mut history = History::new(in_file.unwrap_or_else(ProjectData::empty));
     history.edit(r.project.clone());
     *state.project.lock().unwrap() = Some(history);
@@ -754,6 +780,20 @@ fn set_connector_image(
     model::library::set_image(&conn, part_id, &view, data.as_deref()).map_err(|e| e.to_string())
 }
 
+// --- Planos de autos ------------------------------------------------------------
+
+/// Una imagen nueva para un plano: devuelve su clave. Queda en memoria hasta que
+/// se guarde el archivo que la use (`plan_images.rs`).
+#[tauri::command]
+fn add_plan_image(data: String, state: State<AppState>) -> Result<String, String> {
+    state.plan_images.add(data)
+}
+
+#[tauri::command]
+fn plan_image(id: String, state: State<AppState>) -> Option<String> {
+    state.plan_images.get(&id)
+}
+
 /// Guarda un texto exportado (ej. la lista de etiquetas en CSV) en la ruta
 /// que el usuario eligió en el diálogo de guardar.
 #[tauri::command]
@@ -804,6 +844,8 @@ pub fn run() {
             connector_image_index,
             connector_image,
             set_connector_image,
+            add_plan_image,
+            plan_image,
             write_text_file
         ])
         .setup(|app| {

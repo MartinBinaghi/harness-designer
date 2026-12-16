@@ -1,6 +1,6 @@
 // Chequeo de las ediciones del proyecto (diagrama/tablas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { addBranch, addJunction, assignConnector, connectNodes, deleteJunction, deleteNode, deleteSegment, splitSegment, wiresAtJunction } from "../src/logic/projectEdit.ts";
+import { addBranch, addJunction, assignConnector, connectNodes, deleteJunction, deleteNode, deleteSegment, splitSegment, updateSegment, wiresAtJunction } from "../src/logic/projectEdit.ts";
 import type { Finding, ProjectData } from "../src/model/project.ts";
 import type { Library } from "../src/model/library.ts";
 
@@ -9,7 +9,7 @@ const seg = (id: number, a: number, b: number, len: number) => ({ id, node_a_id:
 
 // 1 --S1 (301 mm)-- 2, con un splice a 250 mm del nodo 1 y otro a 30 mm del nodo 2.
 const base = {
-  project: {} as ProjectData["project"],
+  project: { car_view: { plan: null, nodes: { 1: [10, 20] }, routes: { 1: [[30, 40]] } } } as unknown as ProjectData["project"],
   nodes: [node(1, "connector_end"), node(2, "connector_end")],
   segments: [seg(1, 1, 2, 301)],
   connector_instances: [],
@@ -40,6 +40,15 @@ const sp2 = p.splice_instances.find((s) => s.id === 2)!;
 assert.deepEqual([sp1.segment_id, sp1.offset_from_node_id, sp1.offset_from_end_mm], [s2.id, mid, 99]);
 // SP2 estaba a 30 del nodo 2 = 271 del nodo 1 -> segundo tramo, a 120 del breakout.
 assert.deepEqual([sp2.segment_id, sp2.offset_from_end_mm], [s2.id, 120]);
+
+// En el plano del auto: cambiar una punta o partir el tramo olvida por dónde doblaba; cambiar el largo, no. Lo borrado no deja rastros.
+{
+  const routes = (q: ProjectData | string) => (typeof q === "string" ? q : q.project.car_view.routes);
+  assert.deepEqual(routes(updateSegment(base, 1, { length_mm: 400 })), { 1: [[30, 40]] });
+  assert.deepEqual(routes(updateSegment(base, 1, { node_b_id: 3 })), {});
+  assert.deepEqual(routes(p), {});
+  assert.deepEqual(routes(deleteSegment({ ...base, splice_instances: [] }, 1)), {});
+}
 
 // Boot recto de breakout con S1 en su punta chica (nodo 2): al partir S1, del lado del nodo 2 queda el tramo nuevo; borrarlo lo saca de la lista.
 {
