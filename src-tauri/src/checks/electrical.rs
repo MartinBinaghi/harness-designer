@@ -465,6 +465,7 @@ mod tests {
                 segment_id: None,
                 offset_from_end_mm: None,
                 offset_from_node_id: None,
+                hidden: false,
             });
         let template = data.wire_instances[0].clone();
         data.wire_instances = vec![

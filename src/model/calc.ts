@@ -228,4 +228,16 @@ export interface CalcResults {
   destinations: PinDestinations[];
   gauges: GaugeFacts;
   electrical: ElectricalReport;
+  /** Lo que no va en esta versión del arnés (conectores ocultos y lo que solo existe por ellos): no se dibuja. */
+  hidden: Hidden;
+}
+
+/** Ids de lo oculto; las cuentas ya vienen sin eso. */
+export interface Hidden {
+  connector_ids: number[];
+  wire_ids: number[];
+  splice_ids: number[];
+  ground_ids: number[];
+  segment_ids: number[];
+  node_ids: number[];
 }

@@ -367,6 +367,8 @@
 .pinout-views-note,
 .pinout-views-ref {
   font-size: 7pt;
+  font-weight: 400;
+  text-transform: none; /* también en un conector pendiente, que va en mayúsculas */
   color: #555;
   text-align: center;
 }

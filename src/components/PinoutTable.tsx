@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { ConnectorInstance, ProjectData } from "../model/project";
 import { partLabel, partNumberBeside, type Library } from "../model/library";
 import type { PinDestinations } from "../model/calc";
-import { paginatePinout, pinoutRows, pinoutViewMm, type PinRow } from "../logic/sheets";
+import { matesWith, paginatePinout, pinoutRows, pinoutViewMm, type PinRow } from "../logic/sheets";
 import { connectorFace } from "../logic/connectorFace";
 import { connectorName } from "../logic/names";
 import { usedCavities } from "../logic/projectEdit";
@@ -20,11 +20,13 @@ const GENDER_ES = { male: "macho", female: "hembra" } as const;
  * Medidas de la hoja impresa (medidas en un PDF de Martin, A4 apaisada): del
  * alto del papel se van los márgenes (10 mm arriba y abajo), el encabezado de
  * la tabla que se repite en cada hoja (7,4 mm) y 1,6 mm de resguardo; en la
- * primera hoja, además, el título; antes de un conector que no es el primero,
- * el espacio que lo separa.
+ * primera hoja, además, el título (12,7 mm con su raya y el espacio debajo,
+ * medido en el PDF del chasis del 2026-12-17: con 9 el primer tramo no entraba
+ * y la primera hoja salía en blanco); antes de un conector que no es el
+ * primero, el espacio que lo separa.
  */
 const PAGE_LOSS_MM = 29;
-const TITLE_MM = 9;
+const TITLE_MM = 13;
 const GAP_MM = 3.5;
 /** Un renglón de una línea, hasta que se mide. */
 const ROW_MM = 5.15;
@@ -57,7 +59,12 @@ function usePinoutHeights() {
     if (!table) return;
     const measure = () => {
       if (table.offsetWidth === 0) return; // pestaña oculta o imprimiendo: vale lo último medido
-      const mm = (el: Element) => (el.getBoundingClientRect().height * 25.4) / 96;
+      // Con la pantalla escalada (125 %, 150 %) cada renglón se redondea a píxeles de la pantalla
+      // y mide hasta uno de menos que impreso (4,86 mm a 150 % contra 4,945 en el PDF; medido el
+      // 2026-12-17: 31 renglones de menos sumaban 2,5 mm y la primera hoja salía en blanco). Se
+      // cuenta ese píxel; sin escalado, la pantalla mide lo mismo que el papel.
+      const snap = window.devicePixelRatio > 1 ? 1 / window.devicePixelRatio : 0;
+      const mm = (el: Element) => ((el.getBoundingClientRect().height + snap) * 25.4) / 96;
       const next = [...table.tBodies].map((body) => {
         const [whole, notes, ...rows] = [...body.rows].map(mm);
         return { rowMm: rows, minMm: whole, notesMm: notes };
@@ -72,7 +79,7 @@ function usePinoutHeights() {
   return { ref, heights };
 }
 
-export function PinoutTable({ project, library, connectors, destinationOf, paperMm }: {
+export function PinoutTable({ project, library, destinationOf, paperMm, ...props }: {
   project: ProjectData;
   library: Library;
   connectors: ConnectorInstance[];
@@ -81,13 +88,18 @@ export function PinoutTable({ project, library, connectors, destinationOf, paper
   paperMm: number;
 }) {
   const { ref, heights } = usePinoutHeights();
+  // Primero los grandes y después los chicos, cada grupo en el orden del proyecto (Martin, 2026-12-17).
+  const ways = (c: ConnectorInstance) => library.connector_defs.find((d) => d.part_id === c.library_part_id)?.cavities.length ?? 0;
+  const group = (c: ConnectorInstance) => (ways(c) >= BIG_CONNECTOR_WAYS ? 0 : 1);
+  const connectors = [...props.connectors].sort((a, b) => group(a) - group(b));
   const rows = connectors.map((c) => pinoutRows(project, library, c.id, destinationOf));
   const chunks = paginatePinout(
-    connectors.map((_, i) => ({
+    connectors.map((c, i) => ({
       rows: rows[i],
       rowMm: rows[i].map((_, k) => heights[i]?.rowMm[k] ?? ROW_MM),
       minMm: heights[i]?.minMm ?? pinoutViewMm(rows[i].length),
       notesMm: heights[i]?.notesMm ?? 0,
+      group: group(c),
     })),
     { pageMm: paperMm - PAGE_LOSS_MM, titleMm: TITLE_MM, gapMm: GAP_MM },
   );
@@ -129,6 +141,7 @@ function NameCell({ connector, rowSpan, cont }: { connector: ConnectorInstance; 
       {connectorName(connector)}
       {/* Impreso, solo el nombre (Martin, 2026-11-26). */}
       {cont && <span className="pinout-id">(cont.)</span>}
+      {matesWith(connector) && <span className="pinout-id">{matesWith(connector)}</span>}
     </td>
   );
 }

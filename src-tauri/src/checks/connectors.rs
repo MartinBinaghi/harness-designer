@@ -211,6 +211,7 @@ mod tests {
             status: "pending".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 1,
                 cavity_id: "1".into(),

@@ -21,11 +21,12 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { GaugeFacts } from "../model/calc";
+import type { GaugeFacts, Hidden } from "../model/calc";
 import { BLOCK_HEADER, BLOCK_WIDTH, PIN_ROW, buildSchematic, endSides, matchWires, schematicLegend, type SchematicBlock, type SchematicPin } from "../logic/schematicLayout";
 import { BLANK_END, addWire } from "../logic/projectEdit";
 import { colorWord, swatchBackground, wireColors } from "../logic/sheets";
 import type { ProjectData, SchematicPlace, Selection, WireEnd } from "../model/project";
+import { asBuilt } from "../logic/hidden";
 import type { Library } from "../model/library";
 
 /**
@@ -171,11 +172,15 @@ interface Props {
   onSelect: (s: Selection) => void;
   /** Revisión del proyecto en el backend: la net resaltada se rehace cuando cambia. */
   projectRevision: number;
+  /** Lo que no va en esta versión del arnés (calc_results). */
+  hidden: Hidden;
   /** Calibres ya interpretados por el núcleo, para el tipo de un cable nuevo. */
   gauges: GaugeFacts | null;
 }
 
-export default function Schematic({ project, setProject, library, selection, onSelect, projectRevision, gauges }: Props) {
+export default function Schematic({ project, setProject, library, selection, onSelect, projectRevision, gauges, hidden }: Props) {
+  // Se dibuja el arnés como se arma (sin lo oculto); se edita el proyecto entero.
+  const shown = useMemo(() => (project ? asBuilt(project, hidden) : null), [project, hidden]);
   const [showAllPins, setShowAllPins] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [netWires, setNetWires] = useState<Set<number>>(new Set());
@@ -184,8 +189,8 @@ export default function Schematic({ project, setProject, library, selection, onS
   const [signalType, setSignalType] = useState<number | null>(null);
   // Color elegido en la leyenda: un filtro aparte del texto, para poder pasar de un color a otro con un clic.
   const [color, setColor] = useState<string | null>(null);
-  const keep = useMemo(() => (project ? matchWires(project, library, search, signalType, color) : null), [project, library, search, signalType, color]);
-  const model = useMemo(() => (project ? buildSchematic(project, library, showAllPins, keep) : null), [project, library, showAllPins, keep]);
+  const keep = useMemo(() => (shown ? matchWires(shown, library, search, signalType, color) : null), [shown, library, search, signalType, color]);
+  const model = useMemo(() => (shown ? buildSchematic(shown, library, showAllPins, keep) : null), [shown, library, showAllPins, keep]);
   const [nodes, setNodes] = useState<FlowNode<BlockData>[]>([]);
 
   // Al cambiar el filtro, la vista se ajusta a lo que queda (si no, unos pocos cables quedaban chiquitos en una
@@ -292,10 +297,10 @@ export default function Schematic({ project, setProject, library, selection, onS
   // Leyenda: los colores de los cables que deja el resto del filtro (texto y tipo de señal), con sus tipos de
   // señal y cuántos son. Con un color elegido siguen todos en la lista, para cambiar a otro sin borrar nada.
   const legend = useMemo(() => {
-    if (!project || !model) return [];
-    const links = color === null ? model.links : buildSchematic(project, library, false, matchWires(project, library, search, signalType)).links;
-    return schematicLegend(project, library, links);
-  }, [project, model, library, color, search, signalType]);
+    if (!shown || !model) return [];
+    const links = color === null ? model.links : buildSchematic(shown, library, false, matchWires(shown, library, search, signalType)).links;
+    return schematicLegend(shown, library, links);
+  }, [shown, model, library, color, search, signalType]);
 
   // Lado de salida elegido a mano: se guarda como un arrastre (ver saveLayout).
   const cycleSide = useRef((_key: string) => {});
@@ -360,7 +365,7 @@ export default function Schematic({ project, setProject, library, selection, onS
             {color ? colorWord(color) : "no color"} ×
           </button>
         )}
-        {keep && <span className="hint" style={{ margin: 0 }}>{model.links.length} of {project.wire_instances.length} wires</span>}
+        {keep && <span className="hint" style={{ margin: 0 }}>{model.links.length} of {shown!.wire_instances.length} wires</span>}
         <label>
           <input type="checkbox" checked={showAllPins} disabled={!!keep} onChange={(e) => setShowAllPins(e.currentTarget.checked)} /> Show unused pins
         </label>

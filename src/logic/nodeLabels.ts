@@ -35,7 +35,8 @@ export function infoFor(project: ProjectData, nodeId: number): EntryInfo {
   const connector = project.connector_instances.find((c) => c.node_id === nodeId);
   if (connector) {
     return {
-      label: connectorName(connector),
+      // Oculto: no va en esta versión del arnés, pero sigue en el árbol para editarlo.
+      label: connector.hidden ? `${connectorName(connector)} (hidden)` : connectorName(connector),
       select: { kind: "connector", id: connector.id },
       dotClass: "tree-dot-connector",
     };
@@ -50,7 +51,7 @@ export function infoFor(project: ProjectData, nodeId: number): EntryInfo {
   }
   const splice = project.splice_instances.find((s) => s.node_id === nodeId);
   if (splice) {
-    return { label: spliceName(splice), select: { kind: "splice", id: splice.id }, dotClass: "tree-dot-splice" };
+    return { label: splice.hidden ? `${spliceName(splice)} (hidden)` : spliceName(splice), select: { kind: "splice", id: splice.id }, dotClass: "tree-dot-splice" };
   }
   if (node?.kind === "breakout") {
     const label = node.termination && node.termination !== "none" ? `Breakout (${NODE_TERMINATION_LABELS[node.termination].toLowerCase()})` : "Breakout";

@@ -8,7 +8,7 @@ import type { CableCutLength, CoveringCut, PinDestinations, SegmentDiameterInfo,
 import { devicePinName, partLabel, partNameAndNumber, type Library } from "../model/library.ts";
 import { endLabel } from "./projectEdit.ts";
 import { componentName, connectorName, groundName, pinName, spliceName } from "./names.ts";
-import type { ProjectData, WireEnd, WireInstance } from "../model/project";
+import type { ConnectorInstance, ProjectData, WireEnd, WireInstance } from "../model/project";
 
 export type CutSort = "pin" | "type" | "length";
 /** Bloques de la lista de corte: por conector, o por los dos puntos que une el cable ("X1 ↔ X3"). */
@@ -191,12 +191,27 @@ export function cutListRows(project: ProjectData, library: Library, cuts: WireCu
 
 /** "X9:A6 OUT11": el extremo, con el nombre del pin si es el conector de un dispositivo. */
 function cutEndLabel(project: ProjectData, library: Library, end: WireEnd): string {
-  const label = endLabel(project, end);
+  const label = sheetEndLabel(project, end);
   if (end.kind !== "cavity") return label;
   const connector = project.connector_instances.find((c) => c.cavities.some((cav) => cav.id === end.cavity_assignment_id));
   const cav = connector?.cavities.find((c) => c.id === end.cavity_assignment_id);
   const pinName = connector && cav ? devicePinName(library, connector.device_connector_id, cav.cavity_id) : null;
   return pinName ? `${label} ${pinName}` : label;
+}
+
+/** Un extremo en las hojas: el suelto, "loose at INTERCO" (el nodo por lo que tiene, no "node 3 · Connector end"). */
+function sheetEndLabel(project: ProjectData, end: WireEnd): string {
+  return end.kind === "loose" && end.node_id !== null ? `loose at ${nodeName(project, end.node_id)}` : endLabel(project, end);
+}
+
+/**
+ * Con qué enchufa un conector de interconexión, para el diagrama y las hojas:
+ * "⇄ Adquisición · ADQ. Chassis" (lo escrito en "mates with"), o "⇄ other
+ * harness" si todavía no se escribió; null si no es de interconexión.
+ */
+export function matesWith(connector: ConnectorInstance): string | null {
+  if (!connector.is_interconnect) return null;
+  return `⇄ ${connector.mates_with?.trim() || "other harness"}`;
 }
 
 /** Cómo se llama un nodo en las hojas: su conector, masa o splice; si no, "Breakout N" / "Node N". */
@@ -322,7 +337,7 @@ function cutPlace(project: ProjectData, end: WireEnd): { key: string; order: num
       // Suelta en un nodo con conector (el pedal 2 de Martin): llega a ese conector aunque no se conecte.
       const c = connector(project.connector_instances.findIndex((x) => x.node_id === end.node_id));
       if (c) return c;
-      return { key: `l${end.node_id}`, order: 40_000 + (end.node_id ?? 0), title: `loose · node ${end.node_id}` };
+      return { key: `l${end.node_id}`, order: 40_000 + (end.node_id ?? 0), title: sheetEndLabel(project, end) };
     }
   }
   return { key: "none", order: 50_000, title: "—" };
@@ -484,6 +499,8 @@ export interface AssemblyOutlet {
   name: string;
   /** Número de parte del conector o terminal. */
   part: string;
+  /** Con qué enchufa, si es de interconexión (`matesWith`). */
+  matesWith: string | null;
   lengthMm: number;
   hs: string | null;
   /** Número del breakout al que lleva, si no termina en un conector. */
@@ -556,6 +573,7 @@ export function assemblyBranches(project: ProjectData, library: Library, diamete
           nodeId: l.to,
           name: connectors.map(connectorName).join(" / ") || (ground ? groundName(ground) : "") || (isLeaf(l) ? nodeName(project, l.to) : ""),
           part: connectors.map((c) => partNameAndNumber(library, c.library_part_id)).join(" / ") || (ground ? partNameAndNumber(library, ground.terminal_library_part_id) : ""),
+          matesWith: connectors.map(matesWith).filter(Boolean).join(" / ") || null,
           lengthMm: l.seg.length_mm,
           hs: segmentHeatShrink(project, library, l.seg.id, diameters),
           branch: nums.get(l.to) ?? null,
@@ -574,6 +592,27 @@ export function assemblyBranches(project: ProjectData, library: Library, diamete
   };
   visit(root, null, null, null);
   return branches;
+}
+
+/**
+ * Dónde va cada breakout en la vista general de la hoja de armado (columna y
+ * fila de una grilla). El tronco (la rama numerada última) sigue en la fila de
+ * su breakout; las laterales bajan a filas nuevas. Las laterales de lo que está
+ * más adelante en el tronco toman las filas de más arriba: así la línea de una
+ * lateral nunca cruza las de otro breakout (en el chasis TC2000 las de 7 bajaban
+ * por encima de las de 1 y se cruzaban).
+ */
+export function overviewGrid(branches: AssemblyBranch[]): { grid: Map<number, { col: number; row: number }>; rows: number } {
+  const grid = new Map<number, { col: number; row: number }>();
+  let rows = 0;
+  const place = (num: number, col: number, row: number) => {
+    grid.set(num, { col, row });
+    const kids = branches[num].outlets.filter((o) => o.branch !== null).map((o) => o.branch!).sort((a, b) => a - b);
+    if (kids.length > 0) place(kids[kids.length - 1], col + 1, row);
+    for (const k of kids.slice(0, -1)) place(k, col + 1, ++rows);
+  };
+  if (branches.length > 0) place(0, 0, 0);
+  return { grid, rows };
 }
 
 /** Cables iguales de la lista de corte, en un renglón con la cantidad (ver `mergeCutRows`). */
@@ -632,7 +671,7 @@ export function terminatesAt(project: ProjectData, library: Library, destination
       ? cavityLabel(project, library, end.cavity_assignment_id)
       : end.kind === "ground"
         ? groundLabel(project, end.ground_point_id)
-        : endLabel(project, end);
+        : sheetEndLabel(project, end);
   const unique = (labels: string[]) => [...new Set(labels.filter((l) => l !== "—"))];
   const ends = unique(destination.ends.map(label));
   const via = unique(destination.via_splices.map((id) => spliceLabel(project, id)));
@@ -689,12 +728,15 @@ export interface PinoutBlock<T> {
   minMm: number;
   /** Alto de las notas debajo del dibujo, para un tramo (que lleva el dibujo a su medida). */
   notesMm: number;
+  /** Grupo (grandes, chicos): solo se adelanta un conector del mismo grupo que el que espera. */
+  group?: number;
 }
 
 /**
  * Pagina la hoja de pinout. Cada conector va entero: si no entra en lo que
  * queda de la hoja, se adelanta el próximo que sí entre y él va primero en la
- * hoja siguiente (Martin, 2026-12-15: quedaba mucho papel en blanco). Solo se
+ * hoja siguiente (Martin, 2026-12-15: quedaba mucho papel en blanco), siempre
+ * dentro de su grupo: los grandes no se mezclan con los chicos (2026-12-17). Solo se
  * parte el que no entra en una hoja entera (el de motor, una ECU): ocupa lo que
  * queda si ahí entran al menos `minRows` renglones, y cada continuación
  * empieza hoja nueva y repite nombre, conector y vista. Un tramo no es más bajo
@@ -735,7 +777,7 @@ export function paginatePinout<T>(blocks: PinoutBlock<T>[], o: { pageMm: number;
     while (start + n < total && height(first, start, start + n + 1) <= room) n++;
     const longerThanPage = height(first, 0, total) > o.pageMm;
     const split = longerThanPage && (pageEmpty || n >= minRows);
-    const other = split ? -1 : queue.findIndex((i, k) => k > 0 && height(blocks[i], 0, blocks[i].rows.length) <= room);
+    const other = split ? -1 : queue.findIndex((i, k) => k > 0 && blocks[i].group === first.group && height(blocks[i], 0, blocks[i].rows.length) <= room);
     if (other > 0) {
       const [i] = queue.splice(other, 1);
       place(i, 0, blocks[i].rows.length);

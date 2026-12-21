@@ -108,6 +108,7 @@ pub fn sample_project(library: &Library) -> ProjectData {
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: cavity_ids
                     .iter()
                     .enumerate()
@@ -140,6 +141,7 @@ pub fn sample_project(library: &Library) -> ProjectData {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         })
         .collect();
     data.cable_instances = vec![CableInstance {

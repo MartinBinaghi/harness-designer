@@ -377,3 +377,8 @@ input.search-select {
   background-repeat: no-repeat;
   text-overflow: ellipsis;
 }
+
+/* Fila de algo que no va en esta versión del arnés (conector oculto). */
+.hidden-row td {
+  opacity: 0.5;
+}

@@ -84,7 +84,7 @@ function Block({ id, d, silhouette }: { id: string; d: HarnessNodeData; silhouet
   // El "+" va a continuación del nombre, y React Flow solo vuelve a medir dónde está
   // si cambia el tamaño de la caja, que acá es fijo.
   const measure = useUpdateNodeInternals();
-  useEffect(() => measure(id), [measure, id, side, clear, d.title, d.subtitle, d.gender, d.issue]);
+  useEffect(() => measure(id), [measure, id, side, clear, d.title, d.subtitle, d.gender, d.issue, d.matesWith]);
   return (
     <div className={`dg-block dg-back-${side}${d.missing ? " dg-missing" : ""}${d.selected ? " dg-selected" : ""}`} style={BLOCK_SIZE}>
       <CenterHandles />
@@ -107,6 +107,7 @@ function Block({ id, d, silhouette }: { id: string; d: HarnessNodeData; silhouet
           {d.pending && <span className="dg-fact-pending">pending</span>}
           {d.missing && <span>{d.missing}</span>}
         </div>
+        {d.matesWith && <div className="dg-mates">{d.matesWith}</div>}
         {d.distanceLabel && <div className="dg-distance">{d.distanceLabel}</div>}
         {d.notes.length > 0 && (
           <div className="dg-tags">

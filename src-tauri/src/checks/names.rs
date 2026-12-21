@@ -305,6 +305,7 @@ mod tests {
                 segment_id: None,
                 offset_from_end_mm: None,
                 offset_from_node_id: None,
+                hidden: false,
             })
             .to_vec();
         data.wire_instances = vec![

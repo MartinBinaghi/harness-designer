@@ -184,6 +184,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
           ["Backshell", x.backshell_library_part_id != null ? partNameAndNumber(library, x.backshell_library_part_id) : null, y.backshell_library_part_id != null ? partNameAndNumber(library, y.backshell_library_part_id) : null],
           ["Interconnection", x.is_interconnect, y.is_interconnect],
           ["Mates with", x.mates_with, y.mates_with],
+          ["Hidden (not in this version)", x.hidden, y.hidden],
         ]),
         ...pinChanges,
       ];
@@ -229,6 +230,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
           ["Name", x.name, y.name],
           ["Part", partNameAndNumber(library, x.library_part_id), partNameAndNumber(library, y.library_part_id)],
           ["Place", placeOf(before, x), placeOf(after, y)],
+          ["Hidden (not in this version)", x.hidden, y.hidden],
         ]),
     ),
     ...matchBy(

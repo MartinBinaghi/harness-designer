@@ -113,10 +113,19 @@ fn warning(message: impl Into<String>) -> Finding {
     }
 }
 
+/// Checks de un proyecto sin nada oculto (los tests).
+#[cfg(test)]
 pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
+    run_checks_as_built(data, data, library)
+}
+
+/// Checks del arnés como se arma (`built`, sin lo oculto: ver
+/// `model/project/built.rs`). Las referencias colgadas se buscan en el proyecto
+/// entero (`full`), que es el que se guarda: una en algo oculto igual impide guardar.
+pub fn run_checks_as_built(full: &ProjectData, built: &ProjectData, library: &Library) -> Vec<Finding> {
     use crate::model::project::DanglingItem;
     // Los extremos de cable rotos ya los informa check_wires_have_valid_endpoints.
-    let broken: Vec<Finding> = crate::model::project::dangling_references(data)
+    let broken: Vec<Finding> = crate::model::project::dangling_references(full)
         .into_iter()
         .filter(|d| !matches!(d.item, DanglingItem::Wire(_)))
         .map(|d| {
@@ -134,6 +143,7 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
             }
         })
         .collect();
+    let data = built;
     let groups: Vec<(&str, Vec<Finding>)> = vec![
         (BROKEN_REFERENCES, broken),
         ("Topology loops", check_topology_has_no_loops(data)),

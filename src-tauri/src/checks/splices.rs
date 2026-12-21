@@ -181,6 +181,7 @@ mod tests {
             segment_id: Some(1),
             offset_from_end_mm: Some(40.0),
             offset_from_node_id: Some(1),
+            hidden: false,
         }];
         assert!(check_placement_on_segment(&data).is_empty());
         data.splice_instances[0].offset_from_end_mm = Some(600.0);
@@ -212,6 +213,7 @@ mod tests {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }];
         data.wire_instances = (1..=3)
             .map(|i| WireInstance {
@@ -270,6 +272,7 @@ mod tests {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }];
         data.wire_instances = (1..=3)
             .map(|i| WireInstance {

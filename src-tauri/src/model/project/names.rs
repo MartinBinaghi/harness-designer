@@ -87,6 +87,7 @@ mod tests {
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: Vec::new(),
             };
             let label = match c.kind.as_str() {
@@ -101,6 +102,7 @@ mod tests {
                     segment_id: None,
                     offset_from_end_mm: None,
                     offset_from_node_id: None,
+                    hidden: false,
                 }
                 .label(),
                 "ground" => GroundPoint {

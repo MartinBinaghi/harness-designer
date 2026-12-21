@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ProjectData } from "../model/project";
-import type { AssemblyBranch, AssemblyOutlet } from "../logic/sheets";
+import { matesWith, overviewGrid, type AssemblyBranch, type AssemblyOutlet } from "../logic/sheets";
 import { partNameAndNumber, type Library } from "../model/library";
 import { connectorName } from "../logic/names";
 
@@ -31,7 +31,7 @@ function distanceText(distances: Record<string, number> | null, nodeId: number, 
 /** El conector principal por su nombre (las hojas impresas no llevan IDs; Martin, 2026-11-26). */
 function mainLabel(project: ProjectData) {
   const main = project.connector_instances.find((c) => c.id === project.project.main_connector_instance_id);
-  return { name: main ? connectorName(main) : "Start" };
+  return { name: main ? connectorName(main) : "Start", matesWith: main ? matesWith(main) : null };
 }
 
 /** Breakouts que tienen dibujo propio: todos, y el principal solo si le salen conectores directo. */
@@ -48,19 +48,11 @@ export function AssemblyOverview({ project, branches, distances, maxHeightMm }: 
   if (branches.length === 0) return <p className="hint">The harness has no topology yet.</p>;
   const main = mainLabel(project);
 
-  // Esqueleto: el tronco (la rama numerada última en cada breakout) sigue en la
-  // misma fila; las ramas laterales bajan a una fila nueva.
+  // Esqueleto: el tronco sigue en la misma fila; las ramas laterales bajan (logic/sheets.ts).
   const STEP = 230;
   const ROW = 120;
-  const pos = new Map<number, { x: number; y: number }>();
-  let rows = 0;
-  const place = (num: number, x: number, y: number) => {
-    pos.set(num, { x, y });
-    const kids = branches[num].outlets.filter((o) => o.branch !== null).map((o) => o.branch!).sort((a, b) => a - b);
-    for (const k of kids.slice(0, -1)) place(k, x + STEP, ++rows * ROW);
-    if (kids.length > 0) place(kids[kids.length - 1], x + STEP, y);
-  };
-  place(0, 0, 0);
+  const { grid, rows } = overviewGrid(branches);
+  const pos = new Map([...grid].map(([num, g]) => [num, { x: g.col * STEP, y: g.row * ROW }]));
   const xs = [...pos.values()].map((p) => p.x);
   const box = [-110, -70, Math.max(...xs) + 220, (rows + 1) * ROW + 40];
 
@@ -109,12 +101,19 @@ function BranchList({ project, branch, distances }: { project: ProjectData; bran
   const distance = branch.num === 0 ? null : distanceText(distances, branch.nodeId, main.name);
   return (
     <section className="assembly-list">
-      <h4>{branch.num === 0 ? main.name : branch.num}{distance && <span className="assembly-muted"> · {distance}</span>}</h4>
+      <h4>
+        {branch.num === 0 ? main.name : branch.num}
+        {branch.num === 0 && main.matesWith && <span className="assembly-muted"> {main.matesWith}</span>}
+        {distance && <span className="assembly-muted"> · {distance}</span>}
+      </h4>
       <table>
         <tbody>
           {branch.outlets.map((o) => (
             <tr key={o.nodeId}>
-              <td className="strong">{o.backward ? "← " : ""}{o.branch !== null ? `→ ${o.branch}` : o.name}</td>
+              <td className="strong">
+                {o.backward ? "← " : ""}{o.branch !== null ? `→ ${o.branch}` : o.name}
+                {o.branch === null && o.matesWith && <span className="assembly-muted"> {o.matesWith}</span>}
+              </td>
               <td className="num">{o.lengthMm}</td>
               <td>{o.part}</td>
               <td>{o.hs ? o.hs.replace(" (suggested)", "") : ""}</td>
@@ -181,6 +180,7 @@ const fitBox = (text: string, fontSize: number) =>
 /** El recuadro de una salida que termina en un conector o masa: nombre y pieza, terminación y distancia. */
 function OutletBox({ project, o, x, yc, distances, mainId }: { project: ProjectData; o: AssemblyOutlet; x: number; yc: number; distances: Record<string, number> | null; mainId: string }) {
   const tags = [
+    o.matesWith,
     ...project.connector_instances.filter((c) => c.node_id === o.nodeId).map((c) => (c.termination && c.termination !== "none" ? TERMINATION[c.termination] : null)),
     distanceText(distances, o.nodeId, mainId),
   ].filter(Boolean).join(" · ");

@@ -76,8 +76,8 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
 
     for c in &data.connector_instances {
         tx.execute(
-            "INSERT INTO connector_instances (id, short_id, name, library_part_id, device_connector_id, node_id, termination, termination_library_part_id, backshell_library_part_id, status, is_interconnect, mates_with)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO connector_instances (id, short_id, name, library_part_id, device_connector_id, node_id, termination, termination_library_part_id, backshell_library_part_id, status, is_interconnect, mates_with, hidden)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 c.id,
                 c.short_id,
@@ -91,6 +91,7 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
                 c.status,
                 c.is_interconnect as i64,
                 c.mates_with,
+                c.hidden as i64,
             ],
         )?;
         for cav in &c.cavities {
@@ -111,8 +112,8 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
 
     for s in &data.splice_instances {
         tx.execute(
-            "INSERT INTO splice_instances (id, short_id, library_part_id, node_id, segment_id, offset_from_end_mm, offset_from_node_id, name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO splice_instances (id, short_id, library_part_id, node_id, segment_id, offset_from_end_mm, offset_from_node_id, name, hidden)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 s.id,
                 s.short_id,
@@ -122,6 +123,7 @@ pub fn save(conn: &mut Connection, data: &ProjectData) -> Result<()> {
                 s.offset_from_end_mm,
                 s.offset_from_node_id,
                 s.name,
+                s.hidden as i64,
             ],
         )?;
     }

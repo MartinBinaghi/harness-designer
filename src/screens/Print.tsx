@@ -1,8 +1,10 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProjectData } from "../model/project";
 import type { Library } from "../model/library";
-import type { CostReport, PinDestinations } from "../model/calc";
+import type { CostReport, Hidden, PinDestinations } from "../model/calc";
+import { asBuilt } from "../logic/hidden";
+import { DiagramSheet } from "../components/diagram/DiagramSheet";
 import { assemblyBranches, connectorHeatShrink, coveringRows, cutListGroups, cutListRows, cutPairGroups, labelCsvRows, labelRows, mergeCutRows, terminationRows, toCsv, wireTotals, type CutGrouping, type CutSort } from "../logic/sheets";
 import { ConnectorFaceView } from "../components/ConnectorFaceView";
 import { bigConnector, PinoutTable } from "../components/PinoutTable";
@@ -49,6 +51,8 @@ interface Props {
   destinations: Map<number, PinDestinations>;
   /** Revisión del proyecto en el backend: las distancias se rehacen cuando cambia. */
   projectRevision: number;
+  /** Lo que no va en esta versión del arnés: no sale en ninguna hoja (calc_results). */
+  hidden: Hidden;
 }
 
 /** Redondeo del largo de corte, siempre hacia arriba (se guarda en el proyecto). */
@@ -60,7 +64,9 @@ const CUT_ROUNDING: [number | null, string][] = [
   [100, "Up to 100 mm"],
 ];
 
-export default function Print({ project, setProject, library, report, destinations, projectRevision }: Props) {
+export default function Print({ project: full, setProject, library, report, destinations, projectRevision, hidden }: Props) {
+  // Las hojas, del arnés como se arma: sin los conectores ocultos ni lo que solo existe por ellos.
+  const project = useMemo(() => (full ? asBuilt(full, hidden) : null), [full, hidden]);
   const [doc, setDoc] = useState<Doc>("cut");
   const [sort, setSort] = useState<CutSort>("pin");
   const [grouping, setGrouping] = useState<CutGrouping>("connector");
@@ -70,7 +76,8 @@ export default function Print({ project, setProject, library, report, destinatio
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const [status, setStatus] = useState("");
   // Por breakouts (vista general y un dibujo por breakout, como la hoja a mano del taller) o todo en un solo dibujo.
-  const [assemblyLayout, setAssemblyLayout] = useState<"branches" | "whole">("branches");
+  // O el diagrama tal cual se ve en la pestaña Diagram (Martin, 2026-12-21).
+  const [assemblyLayout, setAssemblyLayout] = useState<"branches" | "whole" | "diagram">("branches");
   const [showDistances, setShowDistances] = useState(true);
   const [distances, setDistances] = useState<Record<string, number> | null>(null);
   // Esquema: qué cables (el mismo filtro que la pestaña Schematic).
@@ -261,6 +268,14 @@ export default function Print({ project, setProject, library, report, destinatio
         />
       </section>
     );
+  } else if (doc === "assembly" && assemblyLayout === "diagram") {
+    sheets = (
+      <section className="sheet" style={{ width: sheetWidth }}>
+        <SheetHeader project={project} title="Assembly drawing" />
+        {/* El ancho de la hoja menos márgenes; el alto, menos márgenes y encabezado. */}
+        <DiagramSheet project={project} library={library} report={data.report} widthMm={(landscape ? h : w) - 20} heightMm={(landscape ? w : h) - 38} />
+      </section>
+    );
   } else if (doc === "assembly") {
     sheets = (
       <section className="sheet" style={{ width: sheetWidth }}>
@@ -342,7 +357,7 @@ export default function Print({ project, setProject, library, report, destinatio
             <span className="field-label">Round cut lengths</span>
             <select
               value={project.project.cut_round_mm ?? ""}
-              onChange={(e) => setProject({ ...project, project: { ...project.project, cut_round_mm: e.currentTarget.value ? Number(e.currentTarget.value) : null } })}
+              onChange={(e) => setProject({ ...full!, project: { ...full!.project, cut_round_mm: e.currentTarget.value ? Number(e.currentTarget.value) : null } })}
               title="Always rounded up, so no wire comes out short. Lengths set by hand aren't rounded."
             >
               {CUT_ROUNDING.map(([mm, label]) => <option key={label} value={mm ?? ""}>{label}</option>)}
@@ -354,15 +369,18 @@ export default function Print({ project, setProject, library, report, destinatio
           <fieldset>
             <legend className="field-label">Drawing</legend>
             <label className="print-field">
-              <select value={assemblyLayout} onChange={(e) => setAssemblyLayout(e.currentTarget.value as "branches" | "whole")}>
+              <select value={assemblyLayout} onChange={(e) => setAssemblyLayout(e.currentTarget.value as "branches" | "whole" | "diagram")}>
                 <option value="branches">Overview + each breakout</option>
                 <option value="whole">Whole harness on one sheet</option>
+                <option value="diagram">As in the Diagram tab</option>
               </select>
             </label>
-            <label className="print-check">
-              <input type="checkbox" checked={showDistances} onChange={(e) => setShowDistances(e.currentTarget.checked)} disabled={mainNode === undefined} />
-              Distance from the main connector
-            </label>
+            {assemblyLayout !== "diagram" && (
+              <label className="print-check">
+                <input type="checkbox" checked={showDistances} onChange={(e) => setShowDistances(e.currentTarget.checked)} disabled={mainNode === undefined} />
+                Distance from the main connector
+              </label>
+            )}
           </fieldset>
         )}
 

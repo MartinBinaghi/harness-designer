@@ -4,6 +4,7 @@
 //! Los `library_part_id` referencian filas de la biblioteca (archivo separado);
 //! no se validan acá, es responsabilidad de la capa de chequeos (etapa 2).
 
+mod built;
 mod dangling;
 mod load;
 mod names;
@@ -11,6 +12,7 @@ mod save;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 
+pub use built::{as_built, hidden, Hidden};
 pub use dangling::{dangling_references, DanglingItem};
 pub use load::load;
 pub use save::save;
@@ -143,6 +145,10 @@ pub struct ConnectorInstance {
     pub status: String,
     pub is_interconnect: bool,
     pub mates_with: Option<String>,
+    /// No va en esta versión del arnés (formato 11): ni él ni lo que solo existe
+    /// por él aparecen en las hojas ni se arman (`built.rs`).
+    #[serde(default)]
+    pub hidden: bool,
     pub cavities: Vec<CavityAssignment>,
 }
 
@@ -167,6 +173,9 @@ pub struct SpliceInstance {
     pub segment_id: Option<i64>,
     pub offset_from_end_mm: Option<f64>,
     pub offset_from_node_id: Option<i64>,
+    /// Ocultado a mano (formato 12): no va en esta versión del arnés, ni sus cables (`built.rs`).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

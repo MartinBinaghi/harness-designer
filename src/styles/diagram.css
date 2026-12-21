@@ -245,6 +245,13 @@ path.cs-metal {
   color: var(--warning);
 }
 
+/* Con qué enchufa un conector de interconexión (⇄ el otro arnés). */
+.dg-block-text .dg-mates {
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Género: macho relleno, hembra hueco (se leen distinto aun sin la letra). */
 .dg-gender {
   font-family: var(--font-mono);
@@ -751,4 +758,18 @@ path.cs-metal {
   margin: 0 0 1rem;
   padding-left: 1.2rem;
   max-width: none;
+}
+
+/* El diagrama tal cual en la hoja impresa (components/diagram/DiagramSheet.tsx):
+   fondo de papel, sin el "+" de las ramas ni nada que se pueda tocar. */
+.diagram-sheet {
+  flex: none;
+  background: #fff;
+  pointer-events: none;
+}
+
+/* Solo el "+": los handles invisibles del centro tienen que quedar, que de ahí salen los tramos
+   (ocultándolos todos, la hoja salía sin ningún tramo). */
+.diagram-sheet .react-flow__handle.dg-branch-handle {
+  display: none;
 }

@@ -10,11 +10,12 @@ import { BLOCK_SIZE, POINT_SIZE, autoLayout, isBlock, rootNodeId } from "../../l
 import { addBranch, assignConnector, connectNodes, deleteNode, deleteSegment, newNode, setSegmentLength, splitSegment } from "../../logic/projectEdit";
 import type { Finding, ProjectData, Selection } from "../../model/project";
 import type { Library } from "../../model/library";
-import type { CostReport, GaugeFacts, PinDestinations, RouteLeg } from "../../model/calc";
+import type { CostReport, GaugeFacts, Hidden, PinDestinations, RouteLeg } from "../../model/calc";
 import { NodeDialog } from "./NodeDialog";
-import { edgeTypes, nodeTypes } from "./elements";
+import { edgeTypes, nodeTypes } from "../../components/diagram/elements";
 import { useDiagramScale } from "./useDiagramScale";
-import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type SegmentEdgeData } from "./flowData";
+import { DIAGRAM_FIT, issuesByElement, nodeData, PASS_THROUGH, segmentData, type HarnessNodeData, type SegmentEdgeData } from "../../components/diagram/flowData";
+import { asBuilt } from "../../logic/hidden";
 
 /**
  * Diagrama de armado (plan 10.2): no escalado, con medidas. Es otra vista de
@@ -25,9 +26,7 @@ import { issuesByElement, nodeData, segmentData, type HarnessNodeData, type Segm
  * Supr para borrar, doble click en un conector para asignarlo o cargar su pinout.
  */
 
-/** Al encuadrar, lugar a los costados para los nombres: van al lado del conector, fuera de la caja que mide React Flow. */
-const FIT = { padding: { x: "90px", y: "40px" } } as const;
-const PASS_THROUGH = { pointerEvents: "none" } as const;
+const FIT = DIAGRAM_FIT;
 
 interface Props {
   project: ProjectData | null;
@@ -45,9 +44,14 @@ interface Props {
   gauges: GaugeFacts | null;
   /** Ir a otra pestaña. */
   onOpen: (tab: "Library" | "Connectors") => void;
+  /** Lo que no va en esta versión del arnés (calc_results). */
+  hidden: Hidden;
 }
 
-export default function Diagram({ project, setProject, library, findings, selection, onSelect, report, projectRevision, destinations, gauges, onOpen }: Props) {
+export default function Diagram({ project, setProject, library, findings, selection, onSelect, report, projectRevision, destinations, gauges, onOpen, hidden }: Props) {
+  // Se dibuja el arnés como se arma (sin los conectores ocultos ni lo que solo existe por ellos);
+  // se edita el proyecto entero, o lo oculto se perdería.
+  const shown = useMemo(() => (project ? asBuilt(project, hidden) : null), [project, hidden]);
   const [distances, setDistances] = useState<Record<string, number> | null>(null);
   const [showDistances, setShowDistances] = useState(false);
   const [highlight, setHighlight] = useState<{ wire: Set<number>; net: Set<number> }>({ wire: new Set(), net: new Set() });
@@ -71,12 +75,12 @@ export default function Diagram({ project, setProject, library, findings, select
 
   // Layout automático solo para los nodos sin posición guardada; se recalcula
   // cuando cambia la forma del árbol, no en cada edición de un campo.
-  const needsLayout = !!project && project.nodes.some((n) => n.diagram_x == null || n.diagram_y == null);
-  const shapeKey = project
-    ? JSON.stringify([rootNodeId(project), project.nodes.map((n) => n.id), project.segments.map((s) => [s.node_a_id, s.node_b_id])])
+  const needsLayout = !!shown && shown.nodes.some((n) => n.diagram_x == null || n.diagram_y == null);
+  const shapeKey = shown
+    ? JSON.stringify([rootNodeId(shown), shown.nodes.map((n) => n.id), shown.segments.map((s) => [s.node_a_id, s.node_b_id])])
     : "";
   const autoPositions = useMemo(
-    () => (project && needsLayout ? autoLayout(project) : null),
+    () => (shown && needsLayout ? autoLayout(shown) : null),
     [shapeKey, needsLayout], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -118,13 +122,13 @@ export default function Diagram({ project, setProject, library, findings, select
     };
   }, [projectRevision, selection]);
 
-  const issues = useMemo(() => (project ? issuesByElement(project, findings) : null), [project, findings]);
+  const issues = useMemo(() => (shown ? issuesByElement(shown, findings) : null), [shown, findings]);
   const tree = useMemo(
-    () => (project ? rootedTree(project.segments, project.nodes.map((n) => n.id), rootNodeId(project)) : null),
-    [project],
+    () => (shown ? rootedTree(shown.segments, shown.nodes.map((n) => n.id), rootNodeId(shown)) : null),
+    [shown],
   );
   const sizeOf = (id: number) => {
-    const size = project && isBlock(project, id) ? BLOCK_SIZE : POINT_SIZE;
+    const size = shown && isBlock(shown, id) ? BLOCK_SIZE : POINT_SIZE;
     return { w: size.width, h: size.height };
   };
   /** Esquina (lo que guarda el proyecto y usa React Flow) de un nodo con ese centro, y al revés. */
@@ -133,12 +137,12 @@ export default function Diagram({ project, setProject, library, findings, select
   /** El dibujo libre: donde lo dejó el usuario o, si no, el layout automático. */
   const freeCenters = () =>
     new Map(
-      (project?.nodes ?? []).map((n) => {
+      (shown?.nodes ?? []).map((n) => {
         const corner = n.diagram_x != null && n.diagram_y != null ? { x: n.diagram_x, y: n.diagram_y } : (autoPositions?.get(n.id) ?? { x: 0, y: 0 });
         return [n.id, centerAt(n.id, corner)];
       }),
     );
-  const scale = useDiagramScale({ enabled: toScale, project, tree, report, sizeOf, freeCenters });
+  const scale = useDiagramScale({ enabled: toScale, project: shown, tree, report, sizeOf, freeCenters });
 
   // Supr / Backspace borra el segmento o el nodo seleccionado (si se puede).
   useEffect(() => {
@@ -168,7 +172,7 @@ export default function Diagram({ project, setProject, library, findings, select
   // Nodos de React Flow: se reconstruyen desde el proyecto; mientras se
   // arrastra, React Flow mueve su copia local y al soltar se guarda.
   useEffect(() => {
-    if (!project || !issues || !tree) {
+    if (!shown || !issues || !tree) {
       setFlowNodes([]);
       return;
     }
@@ -179,7 +183,7 @@ export default function Diagram({ project, setProject, library, findings, select
     // doble clic en un largo se perdía).
     const measured = new Map(flowNodesRef.current.map((n) => [n.id, n.measured]));
     setFlowNodes(
-      project.nodes.map((n) => {
+      shown.nodes.map((n) => {
         const at = scaled?.get(n.id);
         return {
           id: String(n.id),
@@ -188,18 +192,18 @@ export default function Diagram({ project, setProject, library, findings, select
           measured: measured.get(String(n.id)),
           zIndex: 2,
           // La caja de un conector es invisible y más grande que lo que se ve: no tapa lo que pasa por ahí.
-          style: isBlock(project, n.id) ? PASS_THROUGH : undefined,
-          data: { ...nodeData(project, library, n, tree, { selection, issues, distances, mainConnector, scale: scale?.pxPerMm ?? null }), scaled: at ? { entry: at.entry, exit: at.exit } : null },
+          style: isBlock(shown, n.id) ? PASS_THROUGH : undefined,
+          data: { ...nodeData(shown, library, n, tree, { selection, issues, distances, mainConnector, scale: scale?.pxPerMm ?? null }), scaled: at ? { entry: at.entry, exit: at.exit } : null },
         };
       }),
     );
-  }, [project, library, autoPositions, selection, issues, distances, mainConnector, tree, scale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, library, autoPositions, selection, issues, distances, mainConnector, tree, scale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edges = useMemo<Edge<SegmentEdgeData>[]>(() => {
-    if (!project || !issues || !tree) return [];
+    if (!shown || !issues || !tree) return [];
     // Un tramo a un nodo que no existe no se puede dibujar (Checks lo muestra como error).
-    const nodeIds = new Set(project.nodes.map((n) => n.id));
-    return project.segments.filter((s) => nodeIds.has(s.node_a_id) && nodeIds.has(s.node_b_id)).map((s) => ({
+    const nodeIds = new Set(shown.nodes.map((n) => n.id));
+    return shown.segments.filter((s) => nodeIds.has(s.node_a_id) && nodeIds.has(s.node_b_id)).map((s) => ({
       id: `s${s.id}`,
       source: String(s.node_a_id),
       target: String(s.node_b_id),
@@ -207,15 +211,15 @@ export default function Diagram({ project, setProject, library, findings, select
       targetHandle: "c-t",
       type: "segment",
       // El boot de un breakout, por encima de los demás tramos que salen de ahí.
-      zIndex: [s.node_a_id, s.node_b_id].some((id) => project.nodes.find((n) => n.id === id)?.termination_segment_ids.includes(s.id)) ? 1 : 0,
+      zIndex: [s.node_a_id, s.node_b_id].some((id) => shown.nodes.find((n) => n.id === id)?.termination_segment_ids.includes(s.id)) ? 1 : 0,
       data: {
-        ...segmentData(project, library, s, report, highlight, tree, { selection, issues, scale: scale?.pxPerMm ?? null }),
+        ...segmentData(shown, library, s, report, highlight, tree, { selection, issues, scale: scale?.pxPerMm ?? null }),
         onSelect: () => onSelect({ kind: "segment", id: s.id }),
-        onLengthChange: (mm: number) => setProject(setSegmentLength(project, s.id, mm)),
+        onLengthChange: (mm: number) => setProject(setSegmentLength(project!, s.id, mm)),
         onSplit: () => split(s.id),
       },
     }));
-  }, [project, library, report, highlight, selection, issues, tree, scale, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, shown, library, report, highlight, selection, issues, tree, scale, onSelect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!project) {
     return <p>Open or load a project first (Topology tab).</p>;

@@ -87,6 +87,8 @@ export interface ConnectorInstance {
   status: "complete" | "pending";
   is_interconnect: boolean;
   mates_with: string | null;
+  /** No va en esta versión del arnés: ni él ni lo que solo existe por él se dibujan ni se arman (núcleo: model/project/built.rs). */
+  hidden: boolean;
   cavities: CavityAssignment[];
 }
 
@@ -107,6 +109,8 @@ export interface SpliceInstance {
   segment_id: number | null;
   offset_from_end_mm: number | null;
   offset_from_node_id: number | null;
+  /** Ocultado a mano: no va en esta versión del arnés, con sus cables (núcleo: model/project/built.rs). */
+  hidden: boolean;
 }
 
 export interface ComponentInstance {

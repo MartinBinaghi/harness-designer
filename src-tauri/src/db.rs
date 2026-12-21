@@ -56,6 +56,8 @@ pub const PROJECT: Format = Format {
         project_v7_to_v8,
         project_v8_to_v9,
         project_v9_to_v10,
+        project_v10_to_v11,
+        project_v11_to_v12,
     ],
 };
 
@@ -254,6 +256,24 @@ fn project_v9_to_v10(tx: &Transaction) -> rusqlite::Result<()> {
             message     TEXT PRIMARY KEY,
             note        TEXT NOT NULL DEFAULT ''
         );",
+    )
+}
+
+/// Conectores ocultos (Martin, 2026-12-21): esta versión del chasis no lleva la
+/// wastegate; el conector queda cargado pero no aparece ni se arma.
+fn project_v10_to_v11(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE connector_instances ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1));",
+    )
+}
+
+/// Splices ocultos a mano (Martin, 2026-12-21): lo que queda de un circuito que
+/// solo alimentaba un conector oculto (los tres cables del PDM que van al
+/// splice de la wastegate) no se distingue de un puente que sí se usa, así que
+/// se oculta marcando el splice.
+fn project_v11_to_v12(tx: &Transaction) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE splice_instances ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1));",
     )
 }
 
@@ -736,6 +756,8 @@ mod tests {
     const PROJECT_SCHEMA_V8: &str = include_str!("../schema/history/project.v8.sql");
     /// Esquema de los proyectos en el formato 9 (temperatura del arnés, sin release).
     const PROJECT_SCHEMA_V9: &str = include_str!("../schema/history/project.v9.sql");
+    const PROJECT_SCHEMA_V10: &str = include_str!("../schema/history/project.v10.sql");
+    const PROJECT_SCHEMA_V11: &str = include_str!("../schema/history/project.v11.sql");
     /// Esquema de las bibliotecas en el formato 4 (carga eléctrica, sin release).
     const LIBRARY_SCHEMA_V4: &str = include_str!("../schema/history/library.v4.sql");
     const LIBRARY_SCHEMA_V3: &str = include_str!("../schema/history/library.v3.sql");
@@ -1189,6 +1211,58 @@ mod tests {
         );
         drop(conn);
         for p in [format!("{path}.v4.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v11_project_keeps_its_splices_with_none_hidden() {
+        let path = temp_path("v11.harness.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(PROJECT_SCHEMA_V11).unwrap();
+        conn.execute_batch(
+            "INSERT INTO project (id, name, harness_code) VALUES (1, 'Chassis', 'CH-01');
+             INSERT INTO nodes (id, kind) VALUES (1, 'breakout');
+             INSERT INTO splice_instances (id, short_id, library_part_id, node_id, name)
+                 VALUES (1, 'SP20', 7, 1, 'Wastegate PDM');",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 11).unwrap();
+        drop(conn);
+
+        let conn = open_project(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), PROJECT.version());
+        let data = project::load(&conn).unwrap();
+        assert_eq!(data.splice_instances[0].name, "Wastegate PDM");
+        assert!(!data.splice_instances[0].hidden);
+        drop(conn);
+        for p in [format!("{path}.v11.bak"), path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_v10_project_keeps_its_connectors_with_none_hidden() {
+        let path = temp_path("v10.harness.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(PROJECT_SCHEMA_V10).unwrap();
+        conn.execute_batch(
+            "INSERT INTO project (id, name, harness_code) VALUES (1, 'Chassis', 'CH-01');
+             INSERT INTO nodes (id, kind) VALUES (1, 'connector_end');
+             INSERT INTO connector_instances (id, short_id, name, library_part_id, node_id)
+                 VALUES (1, 'X3', 'WASTEGATE', 7, 1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        drop(conn);
+
+        let conn = open_project(&path).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), PROJECT.version());
+        let data = project::load(&conn).unwrap();
+        assert_eq!(data.connector_instances[0].name, "WASTEGATE");
+        assert!(!data.connector_instances[0].hidden);
+        drop(conn);
+        for p in [format!("{path}.v10.bak"), path] {
             let _ = std::fs::remove_file(p);
         }
     }

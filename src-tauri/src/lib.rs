@@ -660,12 +660,17 @@ fn calc_results(state: State<AppState>) -> Result<CalcResults, String> {
             return Ok(results.clone());
         }
     }
+    // Las cuentas, sobre el arnés como se arma: sin los conectores ocultos ni lo
+    // que solo existe por ellos (`model/project/built.rs`).
+    let hidden = model::project::hidden(project.get());
+    let built = model::project::as_built(project.get(), &hidden);
     let results = calc::with_cache(|| CalcResults {
-        report: calc::compute_cost_report(project.get(), library.get()),
-        findings: checks::run_checks(project.get(), library.get()),
-        destinations: topology::pin_destinations(project.get()),
+        report: calc::compute_cost_report(&built, library.get()),
+        findings: checks::run_checks_as_built(project.get(), &built, library.get()),
+        destinations: topology::pin_destinations(&built),
         gauges: contacts::gauge_facts(library.get()),
-        electrical: calc::electrical_report(project.get(), library.get()),
+        electrical: calc::electrical_report(&built, library.get()),
+        hidden,
     });
     *cached = Some((key, results.clone()));
     Ok(results)

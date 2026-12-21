@@ -29,9 +29,11 @@ interface Props {
   onSelect: (s: Selection) => void;
   /** Corriente y caída de tensión que calcula el núcleo; null mientras no llegan. */
   electrical: ElectricalReport | null;
+  /** Cables que no van en esta versión del arnés (de un conector oculto): se ven atenuados. */
+  hiddenWires: Set<number>;
 }
 
-export default function Wires({ project, setProject, library, selection, onSelect, electrical }: Props) {
+export default function Wires({ project, setProject, library, selection, onSelect, electrical, hiddenWires }: Props) {
   const [search, setSearch] = useState("");
   const [connectorFilter, setConnectorFilter] = useState("");
   const [gaugeFilter, setGaugeFilter] = useState("");
@@ -169,7 +171,8 @@ export default function Wires({ project, setProject, library, selection, onSelec
           {visibleWires.map((wire) => (
             <tr
               key={wire.id}
-              className={`selectable-row${selection?.kind === "wire" && selection.id === wire.id ? " selected-row" : ""}`}
+              className={`selectable-row${selection?.kind === "wire" && selection.id === wire.id ? " selected-row" : ""}${hiddenWires.has(wire.id) ? " hidden-row" : ""}`}
+              title={hiddenWires.has(wire.id) ? "Not in this version of the harness (hidden connector): not cut nor bought" : undefined}
               onClick={() => onSelect({ kind: "wire", id: wire.id })}
             >
               <td><input value={wire.short_id} onChange={(e) => update(wire.id, { short_id: e.currentTarget.value })} style={{ width: "5em" }} /></td>

@@ -322,7 +322,15 @@ export const chapters: Chapter[] = [
         <h3>Casos especiales</h3>
         <ul>
           <li>
-            <strong>Conector que enchufa con otro arnés:</strong> marcar <U>Interconnect</U>. Aparece una columna para anotar qué hay del otro lado de cada pin.
+            <strong>Conector que enchufa con otro arnés:</strong> marcar <U>Interconnect</U> y escribir con qué enchufa (por ejemplo "Adquisición · ADQ. Chassis"):
+            se ve con "⇄" debajo del conector en el diagrama, la hoja de armado y el pinout. Aparece además una columna para anotar qué hay del otro lado de cada pin.
+          </li>
+          <li>
+            <strong>Conector que no va en esta versión del arnés</strong> (el chasis sin wastegate): marcar <U>Hidden</U> (<U>not in this version</U>). Queda
+            cargado, pero ni él ni lo que solo existe por él (sus cables, los splices que lo alimentan, su rama) salen en el diagrama, el esquema ni las hojas,
+            ni se cortan ni se compran. Un splice que se queda con un solo cable se va con ese cable. Si queda un splice que todavía une varios cables pero ya no
+            alimenta nada (en la wastegate, el de las tres salidas del PDM), se oculta también: en <U>Splices</U> (o en el Inspector) marcar <U>Hidden</U>, y esas
+            vías del PDM quedan en n/c. En la lista dice <U>hidden</U>. Para volver a usarlo, se desmarca.
           </li>
           <li>
             <strong>Cable que llega hasta un lugar y queda suelto:</strong> clic en el cable y, en el Inspector, en la punta suelta (<U>From</U> o <U>To</U>),{" "}
@@ -487,7 +495,7 @@ export const chapters: Chapter[] = [
           <tbody>
             <tr><th>Cut list</th><td>Lista de corte: cada cable con su largo, los metros de cada tipo, los termos y los boots. Con <U>Hide names</U> los cables iguales van juntos con la cantidad; <U>Round cut lengths</U> redondea para arriba.</td></tr>
             <tr><th>Pinout sheets</th><td>El pinout de cada conector, con su vista. Los conectores que no interesan se destildan. Para no dejar lugar en blanco, el orden puede cambiar un poco: si uno no entra al final de la hoja, pasa antes otro que sí.</td></tr>
-            <tr><th>Assembly drawing</th><td>Hoja de armado para la mesa: una vista general y un dibujo por breakout (los que entren en cada hoja), o todo en un solo dibujo.</td></tr>
+            <tr><th>Assembly drawing</th><td>Hoja de armado para la mesa: una vista general y un dibujo por breakout (los que entren en cada hoja), todo en un solo dibujo, o el diagrama tal cual se ve en la pestaña Diagram (<U>As in the Diagram tab</U>).</td></tr>
             <tr><th>Schematic</th><td>El esquema, entero o solo una función (los 12V+, las masas), para revisar con el téster.</td></tr>
             <tr><th>Label list</th><td>Las etiquetas; se pueden exportar para la impresora (<U>Export CSV…</U>).</td></tr>
           </tbody>

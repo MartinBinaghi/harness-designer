@@ -96,6 +96,7 @@ mod tests {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }];
         data.wire_instances = (1..=3)
             .map(|i| WireInstance {

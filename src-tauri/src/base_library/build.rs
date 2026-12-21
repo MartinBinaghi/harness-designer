@@ -725,6 +725,18 @@ mod tests {
         let engine = def_by_pn(&base, "MS3476L24-61P");
         assert_eq!(plug.contact_part_id, engine.contact_part_id);
         assert_eq!(plug.seal_plug_part_id, engine.seal_plug_part_id);
+        // Su hembra: el mismo inserto, con los sockets del receptáculo del motor.
+        let receptacle = def_by_pn(&base, "MS3470A20-41S");
+        assert_eq!(
+            (receptacle.gender.as_str(), receptacle.shell_size.as_deref()),
+            ("female", Some("20"))
+        );
+        assert_eq!(receptacle.cavities, plug.cavities);
+        assert_eq!(plug.counterpart_id, Some(receptacle.part_id));
+        assert_eq!(receptacle.counterpart_id, Some(plug.part_id));
+        let engine = def_by_pn(&base, "MS3470A24-61S");
+        assert_eq!(receptacle.contact_part_id, engine.contact_part_id);
+        assert_eq!(receptacle.seal_plug_part_id, engine.seal_plug_part_id);
     }
 
     #[test]

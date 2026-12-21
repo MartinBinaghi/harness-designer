@@ -58,6 +58,7 @@ pub(super) const NAMES: &[(&str, &str)] = &[
     ("MS3476L24-61P", "MIL-26482 61-way male plug"),
     ("MS3470A24-61S", "MIL-26482 61-way female receptacle"),
     ("MS3476A20-41P", "MIL-26482 41-way male plug"),
+    ("MS3470A20-41S", "MIL-26482 41-way female receptacle"),
     ("MS3470L16-26P", "MIL-26482 26-way male receptacle"),
     ("MS3476L16-26S", "MIL-26482 26-way female plug"),
     ("AS614-35SN", "Autosport AS 37-way female (MoTeC SDL)"),

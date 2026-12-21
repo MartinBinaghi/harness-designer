@@ -161,6 +161,7 @@ pub fn sample_project() -> ProjectData {
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: vec![CavityAssignment {
                     id: 100,
                     cavity_id: "1".into(),
@@ -181,6 +182,7 @@ pub fn sample_project() -> ProjectData {
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: vec![CavityAssignment {
                     id: 101,
                     cavity_id: "1".into(),
@@ -201,6 +203,7 @@ pub fn sample_project() -> ProjectData {
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: vec![
                     CavityAssignment {
                         id: 104,
@@ -233,6 +236,7 @@ pub fn sample_project() -> ProjectData {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }],
         component_instances: vec![ComponentInstance {
             id: 1,

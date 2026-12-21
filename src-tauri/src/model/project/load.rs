@@ -101,7 +101,7 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
         .collect::<Result<Vec<_>>>()?;
 
     let mut connector_instances_stmt = conn.prepare(
-        "SELECT id, short_id, name, library_part_id, device_connector_id, node_id, termination, termination_library_part_id, backshell_library_part_id, status, is_interconnect, mates_with FROM connector_instances",
+        "SELECT id, short_id, name, library_part_id, device_connector_id, node_id, termination, termination_library_part_id, backshell_library_part_id, status, is_interconnect, mates_with, hidden FROM connector_instances",
     )?;
     let mut connector_instances = connector_instances_stmt
         .query_map([], |row| {
@@ -118,6 +118,7 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
                 status: row.get(9)?,
                 is_interconnect: row.get::<_, i64>(10)? != 0,
                 mates_with: row.get(11)?,
+                hidden: row.get::<_, i64>(12)? != 0,
                 cavities: Vec::new(),
             })
         })?
@@ -153,7 +154,7 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
         })?
         .collect::<Result<Vec<_>>>()?;
 
-    let mut splice_instances_stmt = conn.prepare("SELECT id, short_id, library_part_id, node_id, segment_id, offset_from_end_mm, offset_from_node_id, name FROM splice_instances")?;
+    let mut splice_instances_stmt = conn.prepare("SELECT id, short_id, library_part_id, node_id, segment_id, offset_from_end_mm, offset_from_node_id, name, hidden FROM splice_instances")?;
     let splice_instances = splice_instances_stmt
         .query_map([], |row| {
             Ok(SpliceInstance {
@@ -165,6 +166,7 @@ pub fn load(conn: &Connection) -> Result<ProjectData> {
                 offset_from_end_mm: row.get(5)?,
                 offset_from_node_id: row.get(6)?,
                 name: row.get(7)?,
+                hidden: row.get::<_, i64>(8)? != 0,
             })
         })?
         .collect::<Result<Vec<_>>>()?;

@@ -148,6 +148,7 @@ pub(super) fn topology_with_connectors_and_a_splice() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 100,
                 cavity_id: "1".into(),
@@ -168,6 +169,7 @@ pub(super) fn topology_with_connectors_and_a_splice() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 101,
                 cavity_id: "47".into(),
@@ -188,6 +190,7 @@ pub(super) fn topology_with_connectors_and_a_splice() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 102,
                 cavity_id: "1".into(),
@@ -212,6 +215,7 @@ pub(super) fn topology_with_connectors_and_a_splice() -> ProjectData {
         segment_id: None,
         offset_from_end_mm: None,
         offset_from_node_id: None,
+        hidden: false,
     }];
     data
 }

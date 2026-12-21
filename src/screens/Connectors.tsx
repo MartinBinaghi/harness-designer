@@ -3,6 +3,7 @@ import type { ConnectorInstance, ProjectData, Selection, WireInstance } from "..
 import type { CostReport, GaugeFacts, PinDestinations } from "../model/calc";
 import { partLabel, partNameAndNumber, type Library } from "../model/library";
 import { PartSelect } from "../components/PartSelect";
+import { HiddenField } from "../components/HiddenField";
 import { TrashIcon } from "../components/icons";
 import {
   BLANK_END,
@@ -96,6 +97,7 @@ export default function Connectors({ project, setProject, library, selection, on
       status: "pending",
       is_interconnect: false,
       mates_with: null,
+      hidden: false,
       cavities: cavitiesFromDef(project, def.part_id, library),
     };
     setProject({ ...project, nodes, connector_instances: [...project.connector_instances, created] });
@@ -137,12 +139,12 @@ export default function Connectors({ project, setProject, library, selection, on
           {visible.map((c) => {
             const used = usedCount(c);
             return (
-              <button key={c.id} className={c.id === connector?.id ? "cn-list-row selected" : "cn-list-row"} onClick={() => pick(c)}>
+              <button key={c.id} className={["cn-list-row", c.id === connector?.id && "selected", c.hidden && "hidden-part"].filter(Boolean).join(" ")} onClick={() => pick(c)}>
                 <span className="cn-list-name">
                   {c.name.trim() || <span className="hint">(no name)</span>} <span className="cn-id">{c.short_id}</span>
                 </span>
-                <span className={c.status === "pending" ? "cn-count pending" : "cn-count"} title={`${used} of ${c.cavities.length} pins used`}>
-                  {c.status === "pending" ? "pending" : `${used}/${c.cavities.length}`}
+                <span className={c.status === "pending" && !c.hidden ? "cn-count pending" : "cn-count"} title={c.hidden ? "Hidden: not in this version of the harness" : `${used} of ${c.cavities.length} pins used`}>
+                  {c.hidden ? "hidden" : c.status === "pending" ? "pending" : `${used}/${c.cavities.length}`}
                 </span>
                 <span className="cn-list-part">{partLabel(library, c.library_part_id)}</span>
               </button>
@@ -267,6 +269,7 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
             {c.is_interconnect && <input value={c.mates_with ?? ""} onChange={(e) => set({ mates_with: e.currentTarget.value || null })} placeholder="mates with…" />}
           </span>
         </div>
+        <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} />
         <button className="cn-duplicate" onClick={() => setPasting(!pasting)} aria-pressed={pasting} title="Paste this connector's pinout from an Excel or PDF table">Paste pinout…</button>
         <button className="cn-header-button" onClick={onDuplicate} title="New connector with the same part and pinout">Duplicate</button>
         <button className="icon-button cn-delete" onClick={onDelete} title="Delete connector" aria-label="Delete connector">

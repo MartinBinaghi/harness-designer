@@ -86,6 +86,7 @@ pub(crate) fn sample() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 1,
                 cavity_id: "1".into(),
@@ -109,6 +110,7 @@ pub(crate) fn sample() -> ProjectData {
             segment_id: Some(1),
             offset_from_end_mm: Some(20.0),
             offset_from_node_id: Some(1),
+            hidden: false,
         }],
         component_instances: vec![ComponentInstance {
             id: 1,
@@ -172,4 +174,111 @@ pub(crate) fn sample() -> ProjectData {
             note: "crimped anyway, tested".into(),
         }],
     }
+}
+
+/// El caso de la wastegate del chasis: X1 ECU (principal) en el nodo 1, breakout 2,
+/// X2 PDM en el nodo 3 y X3 WASTEGATE en el 4. WASTEGATE A, B, C (W1–W3) → SP1;
+/// SP1 → SP2 (W4); PDM 2, 4, 6 → SP2 (W5–W7). El PDM 8 alimenta ECU 1 y 2 por SP3
+/// (W8–W10). SP1 y SP2 en el breakout; SP3 en el nodo del PDM.
+pub(crate) fn wastegate_project() -> ProjectData {
+    let node = |id: i64, kind: &str| Node {
+        id,
+        kind: kind.into(),
+        termination: None,
+        termination_library_part_id: None,
+        diagram_x: None,
+        diagram_y: None,
+        adhesive_heatshrink_length_mm: None,
+        termination_segment_ids: vec![],
+    };
+    let segment = |id: i64, a: i64, b: i64| Segment {
+        id,
+        node_a_id: a,
+        node_b_id: b,
+        length_mm: 300.0,
+        twist_pitch_mm: None,
+        covering_library_part_id: None,
+        leaves_backward: false,
+    };
+    let connector = |id: i64, name: &str, node_id: i64, pins: &[(i64, &str)]| ConnectorInstance {
+        id,
+        short_id: format!("X{id}"),
+        name: name.into(),
+        library_part_id: 1,
+        device_connector_id: None,
+        node_id,
+        termination: None,
+        termination_library_part_id: None,
+        backshell_library_part_id: None,
+        status: "complete".into(),
+        is_interconnect: false,
+        mates_with: None,
+        hidden: false,
+        cavities: pins
+            .iter()
+            .map(|&(id, cav)| CavityAssignment {
+                id,
+                cavity_id: cav.into(),
+                external_reference: None,
+                is_source: false,
+            })
+            .collect(),
+    };
+    let splice = |id: i64, node: i64| SpliceInstance {
+        id,
+        short_id: format!("SP{id}"),
+        name: String::new(),
+        library_part_id: 20,
+        node_id: Some(node),
+        segment_id: None,
+        offset_from_end_mm: None,
+        offset_from_node_id: None,
+        hidden: false,
+    };
+    let cavity = |id: i64| wire_end("cavity".into(), Some(id), None, None, None, None);
+    let at_splice = |id: i64| wire_end("splice".into(), None, Some(id), None, None, None);
+    let wire = |id: i64, a: WireEnd, b: WireEnd| WireInstance {
+        id,
+        short_id: format!("W{id:03}"),
+        library_part_id: 3,
+        color: None,
+        signal_type_id: None,
+        specific_name: Some("12V+".into()),
+        manual_cut_margin_pct: None,
+        manual_length_mm: None,
+        label: None,
+        cable_instance_id: None,
+        load_current_a: None,
+        protection_current_a: None,
+        end_a: a,
+        end_b: b,
+    };
+    let mut p = ProjectData::empty();
+    p.project.main_connector_instance_id = Some(1);
+    p.nodes = vec![
+        node(1, "connector_end"),
+        node(2, "breakout"),
+        node(3, "connector_end"),
+        node(4, "connector_end"),
+    ];
+    p.segments = vec![segment(1, 1, 2), segment(2, 2, 3), segment(3, 2, 4)];
+    p.connector_instances = vec![
+        connector(1, "ECU", 1, &[(11, "1"), (12, "2")]),
+        connector(2, "PDM", 3, &[(22, "2"), (24, "4"), (26, "6"), (28, "8")]),
+        connector(3, "WASTEGATE", 4, &[(31, "A"), (32, "B"), (33, "C")]),
+    ];
+    p.splice_instances = vec![splice(1, 2), splice(2, 2), splice(3, 3)];
+    p.wire_instances = vec![
+        wire(1, cavity(31), at_splice(1)),
+        wire(2, cavity(32), at_splice(1)),
+        wire(3, cavity(33), at_splice(1)),
+        wire(4, at_splice(1), at_splice(2)),
+        wire(5, cavity(22), at_splice(2)),
+        wire(6, cavity(24), at_splice(2)),
+        wire(7, cavity(26), at_splice(2)),
+        wire(8, cavity(28), at_splice(3)),
+        wire(9, at_splice(3), cavity(11)),
+        wire(10, at_splice(3), cavity(12)),
+    ];
+    p
 }

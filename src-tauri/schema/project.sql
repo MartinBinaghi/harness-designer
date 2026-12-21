@@ -82,7 +82,10 @@ CREATE TABLE IF NOT EXISTS connector_instances (
     backshell_library_part_id   INTEGER,
     status                      TEXT NOT NULL DEFAULT 'complete' CHECK (status IN ('complete', 'pending')),
     is_interconnect             INTEGER NOT NULL DEFAULT 0 CHECK (is_interconnect IN (0, 1)),
-    mates_with                  TEXT
+    mates_with                  TEXT,
+    -- no va en esta versión del arnés: se oculta con lo que solo existe por él
+    -- (ver model/project/built.rs)
+    hidden                      INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS cavity_assignments (
@@ -114,6 +117,8 @@ CREATE TABLE IF NOT EXISTS splice_instances (
     offset_from_end_mm      REAL,
     offset_from_node_id     INTEGER REFERENCES nodes(id),
     name                    TEXT NOT NULL DEFAULT '',
+    -- ocultado a mano: no va en esta versión del arnés, con sus cables (model/project/built.rs)
+    hidden                  INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     CHECK (
         (node_id IS NOT NULL AND segment_id IS NULL)
         OR (node_id IS NULL AND segment_id IS NOT NULL)

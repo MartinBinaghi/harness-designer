@@ -1,8 +1,8 @@
 // Chequeo de las hojas imprimibles (lista de corte, pinout, etiquetas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
-import { assemblyBranches, colorWord, insulationColor, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
+import { assemblyBranches, matesWith, overviewGrid, colorWord, insulationColor, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
 import type { Library } from "../src/model/library.ts";
-import type { ProjectData } from "../src/model/project.ts";
+import type { ProjectData, WireEnd } from "../src/model/project.ts";
 import type { PinDestinations } from "../src/model/calc.ts";
 
 const cav = (id: number, pin: string, extra = {}) => ({ id, cavity_id: pin, external_reference: null, is_source: false, ...extra });
@@ -110,7 +110,7 @@ assert.deepEqual(
   const lengths = [5, 6, 7].map((wire_id) => ({ wire_id, length_with_twist_mm: 10, margin_pct: 10, twist_min_margin_pct: 2, cut_length_mm: 11 }));
   assert.deepEqual(cutPairGroups(p, cutListRows(p, library, lengths, [], "pin")).map((g) => [g.title, g.rows.map((r) => r.id)]), [
     ["ECU ↔ MAP", ["W006", "W005"]],
-    ["ECU ↔ loose · node 9", ["W007"]],
+    ["ECU ↔ loose at Breakout 9", ["W007"]],
   ]);
 }
 // El caso de Martin: X1:101 y X1:102 se unen en SP1 y van a X3:T. Los tres cables, en "ECU A ↔ MOTOR".
@@ -163,6 +163,12 @@ assert.equal(terminatesAt(project, library, destinationOf(11)), "MAP:1, TPS:1 (v
 assert.equal(terminatesAt(project, library, destinationOf(21)), "ECU:1, TPS:1 (via SP1)");
 assert.equal(terminatesAt(project, library, destinationOf(12)), "Chassis");
 assert.equal(terminatesAt(project, library, undefined), "—");
+// Suelto: por lo que hay en el nodo, no "loose · node 2 · Connector end · MAP" (la hoja de Martin, 2026-12-17).
+{
+  const withNodes = { ...project, nodes: [{ id: 2, kind: "connector_end" }] } as unknown as ProjectData;
+  const looseEnd = { ...end("loose", {}), node_id: 2 } as WireEnd;
+  assert.equal(terminatesAt(withNodes, library, { ends: [looseEnd], via_splices: [] } as unknown as PinDestinations), "loose at MAP");
+}
 
 // Pinout con el formato del taller: un renglón por vía; sin cable, "n/c" y la referencia externa.
 assert.deepEqual(pinoutRows(project, library, 1, destinationOf), [
@@ -267,6 +273,11 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   assert.deepEqual(shape(paginatePinout([block(rows(25)), block(rows(12)), block(rows(4)), block(rows(6))], opts)), [
     [0, 25, false, false], [2, 4, false, false], [1, 12, false, true], [3, 6, false, false],
   ]);
+  // Solo se adelanta uno del mismo grupo: un chico no se mete entre los grandes (Martin, 2026-12-17).
+  const grouped = (b: ReturnType<typeof block>, group: number) => ({ ...b, group });
+  assert.deepEqual(shape(paginatePinout([grouped(block(rows(25)), 0), grouped(block(rows(12)), 0), grouped(block(rows(4)), 1), grouped(block(rows(6)), 1)], opts)), [
+    [0, 25, false, false], [1, 12, false, true], [2, 4, false, false], [3, 6, false, false],
+  ]);
   // El primero entra en una hoja, pero no con el título (34 vías): va entero en la segunda, y en la primera los que entren.
   assert.deepEqual(shape(paginatePinout([block(rows(34)), block(rows(4)), block(rows(6))], opts)), [
     [1, 4, false, false], [2, 6, false, false], [0, 34, false, true],
@@ -347,3 +358,30 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
 }
 
 console.log("sheets: ok");
+
+// Vista general de la hoja de armado: con la forma del chasis TC2000 (1 → 2, 4 y 7; 2 → 3; 4 → 5 y 6;
+// 7 → 8, 9, 10 y 11; 11 → 12) las líneas de las laterales de 7 cruzaban las de 1. Ninguna se cruza.
+{
+  const kids: Record<number, number[]> = { 0: [1], 1: [2, 4, 7], 2: [3], 4: [5, 6], 7: [8, 9, 10, 11], 11: [12] };
+  const branches = Array.from({ length: 13 }, (_, num) => ({
+    num,
+    parentNum: Object.entries(kids).find(([, k]) => k.includes(num))?.[0] ?? null,
+    outlets: (kids[num] ?? []).map((branch) => ({ branch })),
+  })) as unknown as Parameters<typeof overviewGrid>[0];
+  const { grid } = overviewGrid(branches);
+  assert.deepEqual([0, 1, 7, 11, 12].map((n) => grid.get(n)!.row), [0, 0, 0, 0, 0], "el tronco va en la primera fila");
+  const lines = branches.slice(1).map((b) => [grid.get(Number(b.parentNum))!, grid.get(b.num)!]);
+  const side = (p: { col: number; row: number }, a: typeof p, b: typeof p) => Math.sign((b.col - a.col) * (p.row - a.row) - (b.row - a.row) * (p.col - a.col));
+  for (const [i, [a, b]] of lines.entries())
+    for (const [c, d] of lines.slice(i + 1))
+      if (![a, b].some((p) => p === c || p === d))
+        assert.ok(!(side(c, a, b) * side(d, a, b) < 0 && side(a, c, d) * side(b, c, d) < 0), "dos líneas de la vista general se cruzan");
+}
+
+// Con qué enchufa un conector de interconexión: lo escrito en "mates with", o "other harness" si falta.
+{
+  const c = (is_interconnect: boolean, mates_with: string | null) => ({ is_interconnect, mates_with }) as unknown as ProjectData["connector_instances"][number];
+  assert.equal(matesWith(c(true, " Adquisición · ADQ. Chassis ")), "⇄ Adquisición · ADQ. Chassis");
+  assert.equal(matesWith(c(true, "")), "⇄ other harness");
+  assert.equal(matesWith(c(false, "Adquisición")), null);
+}

@@ -4,7 +4,7 @@ import type { Size, XY } from "../../logic/diagramPath";
 import { draggedBase, scaledLayout, scaleFor, type RootedTree, type ScaledNode, type ScaleShape } from "../../logic/diagramScale";
 import type { CostReport } from "../../model/calc";
 import type { ProjectData } from "../../model/project";
-import { bootTipAt } from "./flowData";
+import { bootTipAt } from "../../components/diagram/flowData";
 
 export interface DiagramScale {
   /** Píxeles por mm. */

@@ -31,6 +31,7 @@ interface LibraryChange {
   save_error: string | null;
 }
 import { emptyLibrary } from "./model/library";
+import { NOTHING_HIDDEN } from "./logic/hidden";
 import "./styles/index.css";
 
 const SECTIONS = ["Library", "Topology", "Diagram", "Schematic", "Connectors", "Wires", "Splices", "Checks", "Costs", "Print", "Revisions", "Manual"] as const;
@@ -286,6 +287,8 @@ export default function App() {
   const report = calc?.report ?? null;
   const gauges = calc?.gauges ?? null;
   const electrical = calc?.electrical ?? null;
+  const hidden = calc?.hidden ?? NOTHING_HIDDEN;
+  const hiddenWires = useMemo(() => new Set(hidden.wire_ids), [hidden]);
   const destinations = useMemo(() => new Map((calc?.destinations ?? []).map((d) => [d.cavity_assignment_id, d])), [calc]);
 
   // Undo/Redo por teclado, apuntando al documento de la pantalla activa (el
@@ -417,6 +420,7 @@ export default function App() {
             {project ? (
               <Diagram
                 project={project}
+                hidden={hidden}
                 setProject={setProject}
                 report={report}
                 projectRevision={projectStatus.revision}
@@ -434,7 +438,7 @@ export default function App() {
           </Pane>
           <Pane name="Schematic" active={section === "Schematic"} visited={visited} canvas={!!project}>
             {project ? (
-              <Schematic project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} />
+              <Schematic project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} hidden={hidden} />
             ) : (
               topology
             )}
@@ -448,7 +452,7 @@ export default function App() {
           </Pane>
           <Pane name="Wires" active={section === "Wires"} visited={visited}>
             {project ? (
-              <Wires project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} electrical={electrical} />
+              <Wires project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} electrical={electrical} hiddenWires={hiddenWires} />
             ) : (
               topology
             )}
@@ -476,7 +480,7 @@ export default function App() {
           </Pane>
           <Pane name="Print" active={section === "Print"} visited={visited}>
             {project ? (
-              <Print project={project} setProject={setProject} library={library} report={report} destinations={destinations} projectRevision={projectStatus.revision} />
+              <Print project={project} setProject={setProject} library={library} report={report} destinations={destinations} projectRevision={projectStatus.revision} hidden={hidden} />
             ) : (
               topology
             )}

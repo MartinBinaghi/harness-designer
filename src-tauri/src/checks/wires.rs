@@ -213,6 +213,7 @@ mod tests {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }];
         data.wire_instances[0].end_b = WireEnd {
             kind: "splice".into(),
@@ -291,6 +292,7 @@ mod tests {
             segment_id: None,
             offset_from_end_mm: None,
             offset_from_node_id: None,
+            hidden: false,
         }];
         data.wire_instances = vec![
             WireInstance {

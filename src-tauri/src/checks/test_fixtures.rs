@@ -109,6 +109,7 @@ pub(super) fn segment_with_one_wire() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 1,
                 cavity_id: "1".into(),
@@ -129,6 +130,7 @@ pub(super) fn segment_with_one_wire() -> ProjectData {
             status: "complete".into(),
             is_interconnect: false,
             mates_with: None,
+            hidden: false,
             cavities: vec![CavityAssignment {
                 id: 2,
                 cavity_id: "1".into(),

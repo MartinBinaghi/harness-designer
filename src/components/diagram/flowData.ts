@@ -1,18 +1,23 @@
 import type { ConnectorInstance, Finding, Node, ProjectData, Segment, Selection } from "../../model/project";
 import type { ConnectorDef, Library } from "../../model/library";
 import type { CostReport } from "../../model/calc";
-import { MIL } from "../../components/ConnectorFaceView";
+import { MIL } from "../ConnectorFaceView";
 import { connectorFace, type ConnectorFace } from "../../logic/connectorFace";
 import { connectorSilhouette, NO_PART, RING, silhouetteScale, type Silhouette } from "../../logic/connectorSilhouette";
 import { infoFor } from "../../logic/nodeLabels";
 import { componentName, connectorName, spliceName } from "../../logic/names";
-import { insulationColor } from "../../logic/sheets";
+import { insulationColor, matesWith } from "../../logic/sheets";
 import { isBlock } from "../../logic/diagramLayout";
 import type { RootedTree, ScaledNode } from "../../logic/diagramScale";
 
 /** Qué muestra cada nodo y cada segmento del diagrama, armado desde el proyecto (sin React). */
 
 export type Issue = "error" | "warning";
+
+/** Al encuadrar, lugar a los costados para los nombres: van al lado del conector, fuera de la caja que mide React Flow. */
+export const DIAGRAM_FIT = { padding: { x: "90px", y: "40px" } } as const;
+/** La caja de un conector es invisible y más grande que lo que se ve: no tapa lo que pasa por ahí. */
+export const PASS_THROUGH = { pointerEvents: "none" } as const;
 
 const TERMINATION_SHORT: Record<string, string> = {
   t_mold: "T-mold",
@@ -66,6 +71,8 @@ export interface HarnessNodeData extends Record<string, unknown> {
   /** Nodo de conector/masa sin el conector o la masa asignados todavía. */
   missing: string | null;
   isMain: boolean;
+  /** Con qué enchufa, si es de interconexión ("⇄ Adquisición · ADQ. Chassis"). */
+  matesWith: string | null;
   /** Terminación del breakout y splices/componentes ubicados en el nodo. */
   notes: string[];
   distanceLabel: string | null;
@@ -220,6 +227,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, tree: 
     pending: false,
     missing: null as string | null,
     isMain: false,
+    matesWith: null as string | null,
     gender: null as string | null,
     scaled: null,
   };
@@ -232,6 +240,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, tree: 
       gender: connectors.map((x) => genderOf(x.library_part_id)).join("/"),
       pending: connectors.some((x) => x.status === "pending"),
       isMain: connectors.some((x) => x.id === mainConnector?.id),
+      matesWith: connectors.map(matesWith).filter(Boolean).join(" / ") || null,
       selected: base.selected || connectors.some((x) => sameSelection(selection, { kind: "connector", id: x.id })),
     };
   }

@@ -142,6 +142,7 @@ pub(super) fn one_segment_project(length_mm: f64, twist_pitch_mm: Option<f64>) -
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: vec![CavityAssignment {
                     id: 1,
                     cavity_id: "1".into(),
@@ -162,6 +163,7 @@ pub(super) fn one_segment_project(length_mm: f64, twist_pitch_mm: Option<f64>) -
                 status: "complete".into(),
                 is_interconnect: false,
                 mates_with: None,
+                hidden: false,
                 cavities: vec![CavityAssignment {
                     id: 2,
                     cavity_id: "1".into(),
@@ -279,6 +281,7 @@ pub(super) fn splice_40_mm_from_x1() -> ProjectData {
         segment_id: Some(1),
         offset_from_end_mm: Some(40.0),
         offset_from_node_id: Some(1),
+        hidden: false,
     }];
     let base = data.wire_instances[0].clone();
     data.wire_instances = vec![

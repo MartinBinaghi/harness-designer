@@ -5,6 +5,7 @@ import { swatchBackground } from "../logic/sheets";
 import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
 import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireEnd, WireInstance } from "../model/project";
 import { partLabel, type Library } from "../model/library";
+import { HiddenField } from "../components/HiddenField";
 import { EndEditor } from "../components/EndEditor";
 import { ConnectorViews } from "../components/ConnectorViews";
 import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
@@ -608,6 +609,9 @@ export default function Inspector({ project, setProject, library, selection, onS
           {c.is_interconnect && (
             <Field label="Mates with"><TextInput value={c.mates_with ?? ""} onChange={(v) => set({ mates_with: v || null })} placeholder="other harness / connector" /></Field>
           )}
+          <Field label="Hidden">
+            <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} bare />
+          </Field>
           <p className="hint inspector-hint">Its pinout (wires per pin) and external references: Connectors tab.</p>
         </>
       );
@@ -644,6 +648,9 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="Name"><TextInput value={s.name} onChange={(v) => set({ name: v })} placeholder="e.g. Coils pin 2" /></Field>
           <Field label="Part"><PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.splice_defs} value={s.library_part_id} onChange={(v) => v !== null && set({ library_part_id: v })} /></Field>
           <LocationFields project={project} item={s} nodeOptions={nodeOptions} set={set} />
+          <Field label="Hidden">
+            <HiddenField hidden={s.hidden} kind="splice" onChange={(hidden) => set({ hidden })} bare />
+          </Field>
         </>
       );
     }

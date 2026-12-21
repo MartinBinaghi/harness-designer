@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ProjectData, Selection } from "../model/project";
 import { partLabel, type Library } from "../model/library";
+import { HiddenField } from "../components/HiddenField";
 import { TrashIcon } from "../components/icons";
 import { nodeName } from "../logic/sheets";
 import { addJunction, deleteJunction, patchItem, wiresAtJunction, type JunctionKind } from "../logic/projectEdit";
@@ -69,15 +70,16 @@ export default function Splices({ project, setProject, library, selection, onSel
           {rows[kind].length > 0 && (
             <table>
               <thead>
-                <tr><th>ID</th><th>Name</th><th>{kind === "ground" ? "Terminal" : "Part"}</th><th>Location</th><th>Wires</th><th /></tr>
+                <tr><th>ID</th><th>Name</th><th>{kind === "ground" ? "Terminal" : "Part"}</th><th>Location</th><th>Wires</th>{kind === "splice" && <th>Hidden</th>}<th /></tr>
               </thead>
               <tbody>
                 {rows[kind].map((r) => {
                   const wires = wiresAtJunction(project, kind, r.id);
+                  const splice = kind === "splice" ? project.splice_instances.find((s) => s.id === r.id) : undefined;
                   return (
                     <tr
                       key={r.id}
-                      className={`selectable-row${selection?.kind === kind && selection.id === r.id ? " selected-row" : ""}`}
+                      className={`selectable-row${selection?.kind === kind && selection.id === r.id ? " selected-row" : ""}${splice?.hidden ? " hidden-row" : ""}`}
                       onClick={() => onSelect({ kind, id: r.id })}
                     >
                       <td><strong>{r.shortId}</strong></td>
@@ -87,6 +89,11 @@ export default function Splices({ project, setProject, library, selection, onSel
                       <td>{r.part}</td>
                       <td>{r.where}</td>
                       <td>{wires.map((w) => w.short_id).join(", ") || <span className="hint">none</span>}</td>
+                      {splice && (
+                        <td>
+                          <HiddenField hidden={splice.hidden} kind="splice" onChange={(hidden) => setProject(patchItem(project, "splice_instances", splice.id, { hidden }))} bare />
+                        </td>
+                      )}
                       <td>
                         <button
                           className="icon-button"

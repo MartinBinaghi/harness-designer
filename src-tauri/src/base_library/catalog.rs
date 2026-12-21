@@ -422,6 +422,23 @@ pub(super) const OTHER_HOUSINGS: &[Housing] = &[
         seal_plug: Some("MS27488-20"),
         without_contacts: false,
     },
+    // La hembra del "interco" (2026-12-16), para el arnés de chasis. El número sale
+    // de la norma (mismo inserto, sockets, brida cuadrada como la del motor), no de
+    // una pieza en la mano: la A es la del macho.
+    Housing {
+        part_number: "MS3470A20-41S",
+        manufacturer: "MIL-DTL-26482",
+        series: "MIL-DTL-26482 II",
+        gender: "female",
+        contact_size: "20",
+        shell_size: Some("20"),
+        suggested_termination: Some("boot"),
+        cavities: MIL_41,
+        description: "MIL-DTL-26482 Series 2 bayonet wall-mount receptacle, square flange, shell 20, 41 × size 20 socket contacts (part number to confirm on the part)",
+        contacts: MIL_20_SOCKET,
+        seal_plug: Some("MS27488-20"),
+        without_contacts: false,
+    },
     // Fotos y datos de Martin (2026-11-06): receptáculo de brida cuadrada, sockets,
     // el mismo inserto 24-61. Motor interno; marcado "2607B", "aero jan".
     Housing {
@@ -564,6 +581,7 @@ pub(super) const PREVIOUS_NUMBERS: &[(&str, &str)] = &[
 /// Carcasas sueltas que enchufan entre sí: (macho, hembra).
 pub(super) const MATED_HOUSINGS: &[(&str, &str)] = &[
     ("MS3476L24-61P", "MS3470A24-61S"),
+    ("MS3476A20-41P", "MS3470A20-41S"),
     ("MS3470L16-26P", "MS3476L16-26S"),
 ];
 

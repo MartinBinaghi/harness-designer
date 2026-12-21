@@ -325,3 +325,9 @@ table.cn-pinout {
 .cn-paste {
   margin: 0 0 0.75rem;
 }
+
+/* Conector oculto (no va en esta versión del arnés): atenuado en la lista. */
+.cn-list-row.hidden-part .cn-list-name,
+.cn-list-row.hidden-part .cn-list-part {
+  opacity: 0.55;
+}

@@ -11,7 +11,10 @@ use serde::Serialize;
 use crate::calc::{CostReport, ElectricalReport};
 use crate::checks::Finding;
 use crate::contacts::GaugeFacts;
-use crate::model::{library::Library, project::ProjectData};
+use crate::model::{
+    library::Library,
+    project::{Hidden, ProjectData},
+};
 use crate::topology::PinDestinations;
 use crate::undo::History;
 
@@ -27,6 +30,8 @@ pub struct CalcResults {
     pub gauges: GaugeFacts,
     /// Corriente, caída de tensión y contactos (pestaña Wires, Inspector).
     pub electrical: ElectricalReport,
+    /// Lo que no va en esta versión del arnés: las pantallas no lo dibujan.
+    pub hidden: Hidden,
 }
 
 pub struct AppState {
