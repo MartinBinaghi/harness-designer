@@ -17,6 +17,7 @@ mod settings;
 mod state;
 mod topology;
 mod undo;
+mod window_size;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -907,7 +908,15 @@ pub fn run() {
         ])
         .setup(|app| {
             recovery::start(app.handle().clone());
+            if let Some(window) = app.get_webview_window("main") {
+                window_size::restore(app.handle(), &window);
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window_size::remember(window);
+            }
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

@@ -5,6 +5,10 @@ export interface Suggestion {
   label: string;
   /** Más tenue, después del nombre (el número de parte). */
   detail?: string;
+  /** Una muestra de color adelante (un fondo CSS). */
+  swatch?: string;
+  /** Elegirlo no termina: muestra lo que tiene adentro (las vías de un conector). */
+  opens?: boolean;
   /** Título que se muestra cuando cambia de un renglón al siguiente. */
   group?: string;
 }
@@ -62,7 +66,10 @@ export function SuggestList({ input, items, active, onPick, onClose }: {
           ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
           onClick={() => onPick(i)}
         >
-          {item.label}
+          <span className="suggest-label">
+            {item.swatch && <span className="swatch" style={{ background: item.swatch }} />}
+            {item.label}
+          </span>
           {item.detail && <span className="suggest-detail">{item.detail}</span>}
         </li>,
       ])}

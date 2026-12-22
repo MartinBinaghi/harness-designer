@@ -1,6 +1,7 @@
 // Chequeo de las hojas imprimibles (lista de corte, pinout, etiquetas). Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
 import { assemblyBranches, matesWith, overviewGrid, colorWord, insulationColor, swatchBackground, wireColors, connectorHeatShrink, coveringRows, paginatePinout, cutListGroups, cutListRows, cutPairGroups, heatShrinkSize, labelCsvRows, labelRows, mergeCutRows, pinoutRows, terminatesAt, terminationRows, toCsv, wireTotals , type CutRow } from "../src/logic/sheets.ts";
+import { nodeName, segmentName } from "../src/logic/nodeLabels.ts";
 import type { Library } from "../src/model/library.ts";
 import type { ProjectData, WireEnd } from "../src/model/project.ts";
 import type { PinDestinations } from "../src/model/calc.ts";
@@ -110,7 +111,7 @@ assert.deepEqual(
   const lengths = [5, 6, 7].map((wire_id) => ({ wire_id, length_with_twist_mm: 10, margin_pct: 10, twist_min_margin_pct: 2, cut_length_mm: 11 }));
   assert.deepEqual(cutPairGroups(p, cutListRows(p, library, lengths, [], "pin")).map((g) => [g.title, g.rows.map((r) => r.id)]), [
     ["ECU ↔ MAP", ["W006", "W005"]],
-    ["ECU ↔ loose at Breakout 9", ["W007"]],
+    ["ECU ↔ loose at Breakout (node 9)", ["W007"]],
   ]);
 }
 // El caso de Martin: X1:101 y X1:102 se unen en SP1 y van a X3:T. Los tres cables, en "ECU A ↔ MOTOR".
@@ -250,12 +251,12 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   } as unknown as ProjectData;
   const lib = { ...covLib, connector_defs: [{ part_id: 1, adhesive_heatshrink_length_mm: 40 }], parts: [{ id: 31, part_number: "DR-25-1/4" }, { id: 40, part_number: "T-202" }] } as unknown as Library;
   const cov = coveringRows(p, lib, [{ segment_id: 2, library_part_id: 31, suggested: false, segment_length_mm: 400, legs_mm: 30, overlap_mm: 15, cut_length_mm: 385 }]);
-  assert.deepEqual(cov.map((r) => [r.between, r.size, r.part, r.cutMm]), [["Breakout 9 – MAP", '1/4"', "DR-25-1/4", 385]]);
+  assert.deepEqual(cov.map((r) => [r.between, r.size, r.part, r.cutMm]), [["Breakout 1 – MAP", '1/4"', "DR-25-1/4", 385]]);
   // La pieza con adhesivo lleva el largo de su ConnectorDef (varía según el conector).
-  assert.deepEqual(terminationRows(p, lib), [["MAP", "90° boot", "not chosen"], ["TPS", "Adhesive heat-shrink", '1/4" · DR-25-1/4 · cut 40 mm'], ["Breakout 9", "T-mold", "T-202"]]);
+  assert.deepEqual(terminationRows(p, lib), [["MAP", "90° boot", "not chosen"], ["TPS", "Adhesive heat-shrink", '1/4" · DR-25-1/4 · cut 40 mm'], ["Breakout 1", "T-mold", "T-202"]]);
   // El boot recto de un breakout también va en la hoja.
   const withBoot = { ...p, nodes: p.nodes.map((n) => ({ ...n, termination: "boot_straight" })) } as ProjectData;
-  assert.deepEqual(terminationRows(withBoot, lib).at(-1), ["Breakout 9", "Straight boot", "T-202"]);
+  assert.deepEqual(terminationRows(withBoot, lib).at(-1), ["Breakout 1", "Straight boot", "T-202"]);
 }
 
 // Paginación del pinout (A4 apaisada: 181 mm por hoja, título 9, espacio entre conectores 3,5).
@@ -325,6 +326,13 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   assert.deepEqual(b[0].outlets.map((o) => [o.branch, o.lengthMm]), [[1, 1000]]);
   assert.deepEqual(b[1].outlets.map((o) => [o.name, o.branch]), [["MAP", null], ["", 2]]);
   assert.deepEqual(b[2].outlets.map((o) => o.name), ["Chassis", "TPS"]); // la masa (y 7) arriba de TPS (y 10)
+  // Un solo número por breakout: el de esta hoja es el de la lista de termo y el de la pantalla.
+  assert.equal(segmentName(tree, 3), "Breakout 1 – Breakout 2");
+  assert.equal(nodeName(tree, 6), "Breakout 2");
+  // Con un lazo (Checks lo marca como error) se numera igual, sin colgarse.
+  const loop = { ...tree, segments: [...tree.segments, { id: 6, node_a_id: 7, node_b_id: 5, length_mm: 100 }] } as unknown as ProjectData;
+  assert.equal(nodeName(loop, 5), "Breakout 1");
+  assert.equal(assemblyBranches(loop, { ...library, covering_defs: [] } as Library, []).length, 3);
 }
 
 // Lados del breakout como en el diagrama (arnés de Martin, nodo 3): ECU A llega por la izquierda;

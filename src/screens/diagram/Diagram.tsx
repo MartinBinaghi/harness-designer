@@ -5,7 +5,7 @@ import "@xyflow/react/dist/style.css";
 import { infoFor } from "../../logic/nodeLabels";
 import { connectorName } from "../../logic/names";
 import { minus, plus, type XY } from "../../logic/diagramPath";
-import { rootedTree } from "../../logic/diagramScale";
+import { descendants, rootedTree } from "../../logic/diagramScale";
 import { BLOCK_SIZE, POINT_SIZE, autoLayout, isBlock, rootNodeId } from "../../logic/diagramLayout";
 import { addBranch, assignConnector, connectNodes, deleteNode, deleteSegment, newNode, setSegmentLength, splitSegment } from "../../logic/projectEdit";
 import type { Finding, ProjectData, Selection } from "../../model/project";
@@ -143,7 +143,24 @@ export default function Diagram({ project, setProject, library, findings, select
         return [n.id, centerAt(n.id, corner)];
       }),
     );
-  const scale = useDiagramScale({ enabled: toScale, project: shown, tree, report, sizeOf, freeCenters });
+  const scale = useDiagramScale({ enabled: toScale, project: shown, tree, report, freeCenters });
+
+  /**
+   * El arnés con el lugar de cada nodo ya guardado, para agregarle o sacarle algo:
+   * con el layout automático, una rama nueva corría todas las demás.
+   */
+  function pinned(): ProjectData {
+    const centers = freeCenters();
+    return {
+      ...project!,
+      nodes: project!.nodes.map((n) => {
+        const center = n.diagram_x == null || n.diagram_y == null ? centers.get(n.id) : undefined;
+        if (!center) return n;
+        const corner = cornerOf(n.id, center);
+        return { ...n, diagram_x: Math.round(corner.x), diagram_y: Math.round(corner.y) };
+      }),
+    };
+  }
 
   // Supr / Backspace borra el segmento o el nodo seleccionado (si se puede).
   useEffect(() => {
@@ -154,8 +171,8 @@ export default function Diagram({ project, setProject, library, findings, select
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       let result: ProjectData | string | null = null;
-      if (selection.kind === "segment") result = deleteSegment(project, selection.id);
-      else if (selection.kind === "node") result = deleteNode(project, selection.id);
+      if (selection.kind === "segment") result = deleteSegment(pinned(), selection.id);
+      else if (selection.kind === "node") result = deleteNode(pinned(), selection.id);
       else if (selection.kind === "connector" || selection.kind === "ground" || selection.kind === "splice")
         result = "Delete connectors, ground points and splices from their table (Connectors / Splices).";
       if (result === null) return;
@@ -216,7 +233,7 @@ export default function Diagram({ project, setProject, library, findings, select
       data: {
         ...segmentData(shown, library, s, report, highlight, tree, { selection, issues, scale: scale?.pxPerMm ?? null }),
         onSelect: () => onSelect({ kind: "segment", id: s.id }),
-        onLengthChange: (mm: number) => setProject(setSegmentLength(project!, s.id, mm)),
+        onLengthChange: (mm: number) => changeLength(s.id, mm),
         onSplit: () => split(s.id),
       },
     }));
@@ -224,6 +241,44 @@ export default function Diagram({ project, setProject, library, findings, select
 
   if (!project) {
     return <p>Open or load a project first (Topology tab).</p>;
+  }
+
+  /** Lo que se ve del dibujo ahora, en sus coordenadas. */
+  function visibleArea() {
+    const canvas = rootRef.current?.querySelector(".react-flow")?.getBoundingClientRect();
+    if (!flow || !canvas) return null;
+    const { x, y, zoom } = flow.getViewport();
+    return { x: -x / zoom, y: -y / zoom, width: canvas.width / zoom, height: canvas.height / zoom, zoom };
+  }
+  const inside = (area: { x: number; y: number; width: number; height: number }, p: XY, margin = 0) =>
+    p.x > area.x + margin && p.x < area.x + area.width - margin && p.y > area.y + margin && p.y < area.y + area.height - margin;
+
+  /** Trae a la vista un lugar del dibujo, sin cambiar el zoom, si no se ve. */
+  function reveal(center: XY) {
+    window.setTimeout(() => {
+      const area = visibleArea();
+      if (area && !inside(area, center, 60 / area.zoom)) void flow!.setCenter(center.x, center.y, { zoom: area.zoom, duration: 250 });
+    }, 80);
+  }
+
+  /**
+   * Un largo nuevo corre todo lo que cuelga de ese tramo: si algo que se veía
+   * queda afuera, la vista se aleja lo justo. Si no, no se mueve.
+   */
+  function changeLength(segmentId: number, mm: number) {
+    const before = visibleArea();
+    const centersOf = (nodes: FlowNode[]) => nodes.map((n) => ({ id: n.id, at: centerAt(Number(n.id), n.position) }));
+    const seen = new Set(centersOf(flowNodesRef.current).filter((n) => before && inside(before, n.at)).map((n) => n.id));
+    setProject(setSegmentLength(project!, segmentId, mm));
+    if (!before) return;
+    window.setTimeout(() => {
+      const margin = 190; // con lugar para el nombre, que va al lado
+      const at = centersOf(flowNodesRef.current).filter((n) => seen.has(n.id)).map((n) => n.at);
+      if (at.every((p) => inside(before, p))) return;
+      const [left, top] = [Math.min(before.x, ...at.map((p) => p.x - margin)), Math.min(before.y, ...at.map((p) => p.y - margin))];
+      const [right, bottom] = [Math.max(before.x + before.width, ...at.map((p) => p.x + margin)), Math.max(before.y + before.height, ...at.map((p) => p.y + margin))];
+      void flow!.fitBounds({ x: left, y: top, width: right - left, height: bottom - top }, { padding: 0, duration: 250 });
+    }, 80);
   }
 
   function savePositions(dragged: FlowNode[]) {
@@ -265,23 +320,23 @@ export default function Diagram({ project, setProject, library, findings, select
     setFlowNodes((ns) => applyNodeChanges(changes, ns));
   }
 
-  // Un extremo suelto nuevo, debajo de lo que ya hay (o el primero del arnés):
-  // de ahí se arrastra su "+" para dibujar las ramas.
+  // Un extremo suelto nuevo, debajo de lo que se ve (o el primero del arnés): de
+  // ahí se arrastra su "+" para dibujar las ramas. El zoom queda como está.
   function addLooseNode() {
-    const placed = [...freeCenters()].map(([id, center]) => cornerOf(id, center));
-    const x = placed.length > 0 ? Math.min(...placed.map((p) => p.x)) : 0;
-    const y = placed.length > 0 ? Math.max(...placed.map((p) => p.y)) + 120 : 0;
+    const placed = flowNodesRef.current.map((n) => n.position);
+    const first = placed.length === 0;
+    const x = first ? 0 : Math.min(...placed.map((p) => p.x));
+    const y = first ? 0 : Math.max(...placed.map((p) => p.y)) + 120;
     const id = project!.nodes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
-    setProject({
-      ...project!,
-      nodes: [...project!.nodes, newNode(id, "connector_end", x, y)],
-    });
+    const base = pinned();
+    setProject({ ...base, nodes: [...base.nodes, newNode(id, "connector_end", Math.round(x), Math.round(y))] });
     onSelect({ kind: "node", id });
-    window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200, maxZoom: 1 }), 80);
+    if (!first) reveal(centerAt(id, { x, y }));
   }
 
   function runAutoLayout() {
     const positions = autoLayout(project!);
+    scale?.adjust();
     window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200 }), 50);
     setProject({
       ...project!,
@@ -300,10 +355,43 @@ export default function Diagram({ project, setProject, library, findings, select
     if (!seg) return;
     const a = freeCenterOf(seg.node_a_id);
     const b = freeCenterOf(seg.node_b_id);
-    const result = splitSegment(project!, segmentId, { x: (a.x + b.x) / 2 - POINT_SIZE.width / 2, y: (a.y + b.y) / 2 - POINT_SIZE.height / 2 });
+    const result = splitSegment(pinned(), segmentId, { x: (a.x + b.x) / 2 - POINT_SIZE.width / 2, y: (a.y + b.y) / 2 - POINT_SIZE.height / 2 });
     if (typeof result === "string") return setNotice(result);
     setProject(result.project);
     onSelect({ kind: "node", id: result.nodeId });
+  }
+
+  /**
+   * A escala, la rama suelta que se acaba de unir queda donde se la ve: el tramo
+   * nuevo toma ese largo, y en el dibujo libre la rama se corre a la misma
+   * distancia del nodo al que se unió.
+   */
+  function joinedAsDrawn(next: ProjectData, a: number, b: number): ProjectData {
+    const nextTree = rootedTree(next.segments, next.nodes.map((n) => n.id), tree!.order[0]);
+    const [parent, child] = nextTree.parent.get(b)?.id === a ? [a, b] : [b, a];
+    const seenAt = (id: number) => {
+      const node = flowNodesRef.current.find((n) => Number(n.id) === id);
+      return node ? centerAt(id, node.position) : freeCenterOf(id);
+    };
+    const centers = freeCenters();
+    const shift = minus(plus(freeCenterOf(parent), minus(seenAt(child), seenAt(parent))), freeCenterOf(child));
+    const branch = new Set([child, ...descendants(nextTree, child)]);
+    for (const id of branch) {
+      const center = centers.get(id);
+      if (center) centers.set(id, plus(center, shift));
+    }
+    const length = scale!.drawnLength(asBuilt(next, hidden), centers, child);
+    const joined = next.segments[next.segments.length - 1].id;
+    return {
+      ...setSegmentLength(next, joined, length),
+      nodes: next.nodes.map((n) => {
+        if (!branch.has(n.id)) return n;
+        const center = centers.get(n.id);
+        // Lo oculto no está en el dibujo: se corre igual desde donde quedó guardado, si tiene lugar.
+        const corner = center ? cornerOf(n.id, center) : n.diagram_x != null && n.diagram_y != null ? plus({ x: n.diagram_x, y: n.diagram_y }, shift) : null;
+        return corner ? { ...n, diagram_x: Math.round(corner.x), diagram_y: Math.round(corner.y) } : n;
+      }),
+    };
   }
 
   // Soltar el "+" de un nodo: sobre otro nodo, los une con un segmento; en un
@@ -314,16 +402,23 @@ export default function Diagram({ project, setProject, library, findings, select
     const point = "changedTouches" in event ? event.changedTouches[0] : event;
     const target = document.elementFromPoint(point.clientX, point.clientY)?.closest(".react-flow__node")?.getAttribute("data-id");
     if (target && Number(target) !== from) {
-      const result = connectNodes(project!, from, Number(target));
+      const result = connectNodes(pinned(), from, Number(target));
       if (typeof result === "string") return setNotice(result);
-      setProject(result);
+      setProject(scale ? joinedAsDrawn(result, from, Number(target)) : result);
       return;
     }
     if (target) return;
     const dropped = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
-    const shown = flowNodesRef.current.find((n) => Number(n.id) === from);
-    const at = shown ? plus(dropped, minus(freeCenterOf(from), centerAt(from, shown.position))) : dropped;
-    const result = addBranch(project!, from, { x: at.x - BLOCK_SIZE.width / 2, y: at.y - BLOCK_SIZE.height / 2 });
+    const shownFrom = flowNodesRef.current.find((n) => Number(n.id) === from);
+    const at = shownFrom ? plus(dropped, minus(freeCenterOf(from), centerAt(from, shownFrom.position))) : dropped;
+    const corner = { x: at.x - BLOCK_SIZE.width / 2, y: at.y - BLOCK_SIZE.height / 2 };
+    const base = pinned();
+    let result = addBranch(base, from, corner);
+    // A escala, el largo es el que se dibujó: la rama queda donde se la soltó.
+    if (scale) {
+      const centers = new Map(freeCenters()).set(result.nodeId, at);
+      result = addBranch(base, from, corner, scale.drawnLength(asBuilt(result.project, hidden), centers, result.nodeId));
+    }
     setProject(result.project);
     onSelect({ kind: "node", id: result.nodeId });
   }
@@ -344,7 +439,7 @@ export default function Diagram({ project, setProject, library, findings, select
           />{" "}
           Distance from {mainConnector ? connectorName(mainConnector) : "main connector"}
         </label>
-        <label title="Draw every segment with its real length. Dragging a node changes its row; how far it goes is set by the length.">
+        <label title="Draw every segment with its real length. A branch you draw takes the length you gave it; dragging a node changes its row, and how far it goes is set by its length.">
           <input
             type="checkbox"
             checked={toScale}
@@ -355,6 +450,18 @@ export default function Diagram({ project, setProject, library, findings, select
           />{" "}
           To scale
         </label>
+        {scale?.outgrown && (
+          <button
+            className="button-ghost-accent"
+            title="Some lengths are too short or too long to be seen well at this scale. It never changes on its own while you draw"
+            onClick={() => {
+              scale.adjust();
+              window.setTimeout(() => void flow?.fitView({ ...FIT, duration: 200 }), 50);
+            }}
+          >
+            Adjust the scale
+          </button>
+        )}
         <span style={{ flex: 1 }} />
         {notice ? (
           <span className="diagram-notice" role="status">{notice}</span>
@@ -392,7 +499,7 @@ export default function Diagram({ project, setProject, library, findings, select
             onInit={setFlow}
             minZoom={0.1}
           >
-            <FitOnOpen />
+            <FitOnOpen options={{ ...FIT, maxZoom: 1 }} />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
             <Controls showInteractive={false} fitViewOptions={FIT} />
           </ReactFlow>

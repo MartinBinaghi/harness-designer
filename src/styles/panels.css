@@ -124,7 +124,11 @@
   padding: 0.15rem 0.35rem;
   border: 1px solid var(--border);
   border-radius: 2px;
-  background: var(--surface-2);
+  background-color: var(--surface-2);
+}
+
+select.inspector-input {
+  padding-right: 1.7em;
 }
 
 .inspector-input:focus {
@@ -177,17 +181,6 @@
 .inspector-hint {
   margin: 0.6rem 0 0;
   font-size: 0.75rem;
-}
-
-/* EndEditor (desde/hasta de un cable) dentro del Inspector: con el mismo aspecto que los demás campos. */
-.inspector-field-value select:not(.inspector-input) {
-  width: 100%;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  padding: 0.15rem 0.35rem;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  background: var(--surface-2);
 }
 
 /* Inspector: recorrido y largo del cable. */

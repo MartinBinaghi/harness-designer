@@ -233,7 +233,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
               <input value={part.manufacturer ?? ""} onChange={(e) => onPart({ manufacturer: e.currentTarget.value || null })} placeholder="—" />
             </label>
             <label>
-              <span className="field-label">USD</span>
+              <span className="field-label">Price (USD)</span>
               <NumberInput nullable value={part.price_usd} onCommit={(v) => onPart({ price_usd: v })} placeholder="—" />
             </label>
             <label>

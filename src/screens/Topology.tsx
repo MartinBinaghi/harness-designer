@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Node, ProjectData, Segment, Selection } from "../model/project";
 import type { RouteLeg } from "../model/calc";
-import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS } from "../logic/nodeLabels";
+import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS, nodeChoices, nodeName } from "../logic/nodeLabels";
+import { useBreakoutNumbers } from "../components/BreakoutNumbers";
+import { DataTable, type Column } from "../components/DataTable";
 import type { Library } from "../model/library";
 import { PartSelect } from "../components/PartSelect";
 import { buildTreeText } from "../logic/tree";
@@ -12,6 +14,24 @@ import { fileName } from "../platform/fileDialogs";
 import { folderOf } from "../platform/recentProjects";
 import type { ProjectFile } from "../platform/useProjectFile";
 import { deleteNode, deleteSegment, newNode, newSegment, nextId } from "../logic/projectEdit";
+
+const SEGMENT_COLUMNS: Column[] = [
+  { id: "id", label: "ID", width: 52 },
+  { id: "from", label: "From", width: 170, min: 120, grow: 2 },
+  { id: "to", label: "To", width: 170, min: 120, grow: 2 },
+  { id: "length", label: "Length (mm)", width: 104, numeric: true },
+  { id: "pitch", label: "Twist pitch", width: 98, numeric: true, title: "How far the bundle advances per turn (mm). Empty: the harness's, a multiple of the bundle diameter" },
+  { id: "covering", label: "Covering", width: 150, min: 110, grow: 1 },
+  { id: "actions", width: 44 },
+];
+const NODE_COLUMNS: Column[] = [
+  { id: "id", label: "ID", width: 52 },
+  { id: "name", label: "What is there", width: 170, min: 120, grow: 2 },
+  { id: "kind", label: "Kind", width: 130, min: 110, grow: 1 },
+  { id: "termination", label: "Termination", width: 150, min: 120, grow: 1 },
+  { id: "part", label: "Part", width: 170, min: 110, grow: 2, title: "T-mold or straight boot" },
+  { id: "actions", width: 44 },
+];
 
 interface Props {
   project: ProjectData | null;
@@ -27,14 +47,15 @@ interface Props {
 export default function Topology({ project, setProject, file, flushProjectEdits, library, selection, onSelect }: Props) {
   // Por qué no se pudo borrar un nodo o un tramo.
   const [notice, setNotice] = useState("");
+  const numbers = useBreakoutNumbers();
 
   const treeText = useMemo(() => {
     if (!project || project.nodes.length === 0) return "";
     const rootId = project.project.main_connector_instance_id
       ? project.connector_instances.find((c) => c.id === project.project.main_connector_instance_id)?.node_id
       : undefined;
-    return buildTreeText(project.nodes, project.segments, rootId ?? project.nodes[0].id);
-  }, [project]);
+    return buildTreeText(project.nodes, project.segments, rootId ?? project.nodes[0].id, (id) => nodeName(project, id, numbers));
+  }, [project, numbers]);
 
   function updateNode(id: number, patch: Partial<Node>) {
     if (!project) return;
@@ -93,6 +114,8 @@ export default function Topology({ project, setProject, file, flushProjectEdits,
     if (typeof result !== "string") setProject(result);
   }
 
+  const nodeOptions = project && nodeChoices(project, numbers).map((n) => <option key={n.id} value={n.id}>{n.label}</option>);
+
   return (
     <>
       <section className="toolbar">
@@ -140,19 +163,56 @@ export default function Topology({ project, setProject, file, flushProjectEdits,
       ) : (
         <>
           <section>
+            <h3>Segments</h3>
+            <DataTable id="segments" columns={SEGMENT_COLUMNS}>
+                {project.segments.map((segment) => (
+                  <tr
+                    key={segment.id}
+                    className={`selectable-row${selection?.kind === "segment" && selection.id === segment.id ? " selected-row" : ""}`}
+                    onClick={() => onSelect({ kind: "segment", id: segment.id })}
+                  >
+                    <td className="mono">S{segment.id}</td>
+                    <td>
+                      <select value={segment.node_a_id} onChange={(e) => updateSegment(segment.id, { node_a_id: Number(e.currentTarget.value) })}>
+                        {nodeOptions}
+                      </select>
+                    </td>
+                    <td>
+                      <select value={segment.node_b_id} onChange={(e) => updateSegment(segment.id, { node_b_id: Number(e.currentTarget.value) })}>
+                        {nodeOptions}
+                      </select>
+                    </td>
+                    <td className="num">
+                      <NumberInput value={segment.length_mm} min={1} onCommit={(v) => updateSegment(segment.id, { length_mm: v })} />
+                    </td>
+                    <td className="num">
+                      <NumberInput nullable positive value={segment.twist_pitch_mm} placeholder="default" onCommit={(v) => updateSegment(segment.id, { twist_pitch_mm: v })} />
+                    </td>
+                    <td>
+                      <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => updateSegment(segment.id, { covering_library_part_id: id })} />
+                    </td>
+                    <td className="row-actions">
+                      <button className="icon-button" onClick={() => removeSegment(segment.id)} title="Delete" aria-label="Delete segment">
+                        <TrashIcon />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+            </DataTable>
+            <button className="button-ghost-accent" onClick={addSegment} disabled={project.nodes.length === 0}>+ New segment</button>
+          </section>
+
+          <section>
             <h3>Nodes</h3>
-            <table>
-              <thead>
-                <tr><th>ID</th><th>Kind</th><th>Termination</th><th title="T-mold or straight boot">Part</th><th></th></tr>
-              </thead>
-              <tbody>
+            <DataTable id="nodes" columns={NODE_COLUMNS}>
                 {project.nodes.map((node) => (
                   <tr
                     key={node.id}
                     className={`selectable-row${selection?.kind === "node" && selection.id === node.id ? " selected-row" : ""}`}
                     onClick={() => onSelect({ kind: "node", id: node.id })}
                   >
-                    <td>{node.id}</td>
+                    <td className="mono">{node.id}</td>
+                    <td>{nodeName(project, node.id, numbers)}</td>
                     <td>
                       <select value={node.kind} onChange={(e) => updateNode(node.id, { kind: e.currentTarget.value as Node["kind"] })}>
                         {NODE_KINDS.map((k) => <option key={k} value={k}>{NODE_KIND_LABELS[k]}</option>)}
@@ -182,61 +242,15 @@ export default function Topology({ project, setProject, file, flushProjectEdits,
                         <PartSelect library={library} defs={library.accessory_defs.filter((a) => a.orientation === "straight")} value={node.termination_library_part_id} empty="—" onChange={(id) => updateNode(node.id, { termination_library_part_id: id })} />
                       )}
                     </td>
-                    <td>
+                    <td className="row-actions">
                       <button className="icon-button" onClick={() => removeNode(node.id)} title="Delete" aria-label="Delete node">
                         <TrashIcon />
                       </button>
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-            <button className="button-ghost-accent" onClick={addNode}>+ node</button>
-          </section>
-
-          <section>
-            <h3>Segments</h3>
-            <table>
-              <thead>
-                <tr><th>ID</th><th>From</th><th>To</th><th>Length (mm)</th><th>Twist pitch (mm)</th><th>Covering</th><th></th></tr>
-              </thead>
-              <tbody>
-                {project.segments.map((segment) => (
-                  <tr
-                    key={segment.id}
-                    className={`selectable-row${selection?.kind === "segment" && selection.id === segment.id ? " selected-row" : ""}`}
-                    onClick={() => onSelect({ kind: "segment", id: segment.id })}
-                  >
-                    <td>{segment.id}</td>
-                    <td>
-                      <select value={segment.node_a_id} onChange={(e) => updateSegment(segment.id, { node_a_id: Number(e.currentTarget.value) })}>
-                        {project.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <select value={segment.node_b_id} onChange={(e) => updateSegment(segment.id, { node_b_id: Number(e.currentTarget.value) })}>
-                        {project.nodes.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <NumberInput value={segment.length_mm} min={1} onCommit={(v) => updateSegment(segment.id, { length_mm: v })} />
-                    </td>
-                    <td>
-                      <NumberInput nullable positive value={segment.twist_pitch_mm} placeholder="(project default)" onCommit={(v) => updateSegment(segment.id, { twist_pitch_mm: v })} />
-                    </td>
-                    <td>
-                      <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => updateSegment(segment.id, { covering_library_part_id: id })} />
-                    </td>
-                    <td>
-                      <button className="icon-button" onClick={() => removeSegment(segment.id)} title="Delete" aria-label="Delete segment">
-                        <TrashIcon />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <button className="button-ghost-accent" onClick={addSegment} disabled={project.nodes.length === 0}>+ segment</button>
+            </DataTable>
+            <button className="button-ghost-accent" onClick={addNode}>+ New node</button>
           </section>
 
           <section>

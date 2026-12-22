@@ -1,21 +1,24 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CostReport, ElectricalReport, RouteLeg, WireCutLength, WireElectrical } from "../model/calc";
 import { NumberInput, type NumberInputProps } from "../components/NumberInput";
-import { swatchBackground } from "../logic/sheets";
-import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
+import { changeConnectorPart, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireEnd, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
 import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireEnd, WireInstance } from "../model/project";
 import { partLabel, type Library } from "../model/library";
 import { HiddenField } from "../components/HiddenField";
-import { EndEditor } from "../components/EndEditor";
+import { EndInput } from "../components/EndInput";
+import { ColorInput } from "../components/ColorInput";
+import { TerminationPartSelect, terminationPart } from "../components/TerminationPartSelect";
+import { useBreakoutNumbers } from "../components/BreakoutNumbers";
 import { ConnectorViews } from "../components/ConnectorViews";
 import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
 import { PartSelect } from "../components/PartSelect";
-import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS, nodeLabel } from "../logic/nodeLabels";
+import { SearchSelect } from "../components/SearchSelect";
+import { allPlaces, movedTo, placeValue, type Place } from "../logic/placement";
+import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABELS, nodeChoices, nodeName, segmentName } from "../logic/nodeLabels";
+import { endChoices } from "../logic/goesTo";
 import { formatAmps, formatVolts } from "../logic/electrical";
 import { componentName, connectorName, groundName, spliceName } from "../logic/names";
-
-type Placed = Pick<SpliceInstance, "node_id" | "segment_id" | "offset_from_end_mm" | "offset_from_node_id">;
 
 /**
  * Panel de detalle del elemento seleccionado (en cualquier pantalla). Todo lo
@@ -246,57 +249,27 @@ function SegmentDiameter({ library, segmentId, report }: { library: Library; seg
   );
 }
 
-/** Dónde está un splice o componente: en un nodo, o sobre un segmento a X mm de uno de sus extremos (plan 4.2). */
-function LocationFields({ project, item, nodeOptions, set }: {
-  project: ProjectData;
-  item: Placed;
-  nodeOptions: { value: number; label: string }[];
-  set: (patch: Partial<Placed>) => void;
-}) {
-  const onSegment = item.segment_id !== null;
-  const seg = onSegment ? project.segments.find((x) => x.id === item.segment_id) : undefined;
+/** Dónde está un splice o componente: los mismos campos que en Splices (logic/placement.ts). */
+function LocationFields({ project, item, set }: { project: ProjectData; item: Place; set: (patch: Partial<Place>) => void }) {
+  const numbers = useBreakoutNumbers();
+  const segment = project.segments.find((x) => x.id === item.segment_id);
   return (
     <>
       <Field label="Location">
-        <Select
-          value={onSegment ? "segment" : "node"}
-          options={[{ value: "node", label: "At a node" }, { value: "segment", label: "On a segment" }]}
-          onChange={(v) => {
-            if (v === "node") set({ node_id: project.nodes[0]?.id ?? null, segment_id: null, offset_from_end_mm: null, offset_from_node_id: null });
-            else if (v === "segment" && project.segments[0]) {
-              const first = project.segments[0];
-              set({ node_id: null, segment_id: first.id, offset_from_node_id: first.node_a_id, offset_from_end_mm: 0 });
-            }
-          }}
-        />
+        <SearchSelect className="inspector-input inspector-input-wide" value={placeValue(item)} options={allPlaces(project, numbers)} onChange={(v) => v && set(movedTo(project, item, v))} />
       </Field>
-      {!onSegment && (
-        <Field label="Node"><Select value={item.node_id} options={nodeOptions} onChange={(v) => v !== null && set({ node_id: v })} /></Field>
-      )}
-      {onSegment && (
+      {segment && (
         <>
-          <Field label="Segment">
-            <Select
-              value={item.segment_id}
-              options={project.segments.map((x) => ({ value: x.id, label: `S${x.id} · ${x.node_a_id}–${x.node_b_id} · ${x.length_mm} mm` }))}
-              onChange={(v) => {
-                const next = project.segments.find((x) => x.id === v);
-                if (next) set({ segment_id: next.id, offset_from_node_id: next.node_a_id });
-              }}
-            />
-          </Field>
           <Field label="Distance">
             <NumberField value={item.offset_from_end_mm ?? 0} unit="mm" onCommit={(v) => set({ offset_from_end_mm: v })} />
           </Field>
-          {seg && (
-            <Field label="From node">
-              <Select
-                value={item.offset_from_node_id}
-                options={[seg.node_a_id, seg.node_b_id].map((id) => ({ value: id, label: `node ${id}` }))}
-                onChange={(v) => v !== null && set({ offset_from_node_id: v })}
-              />
-            </Field>
-          )}
+          <Field label="Measured from">
+            <Select
+              value={item.offset_from_node_id}
+              options={[segment.node_a_id, segment.node_b_id].map((id) => ({ value: id, label: nodeName(project, id, numbers) }))}
+              onChange={(v) => v !== null && set({ offset_from_node_id: v })}
+            />
+          </Field>
         </>
       )}
     </>
@@ -319,7 +292,40 @@ interface Props {
   projectRevision: number;
 }
 
+/** Las dos puntas de un cable, y por qué no se pudo cambiar una. */
+function WireEnds({ project, library, wire, setEnd }: { project: ProjectData; library: Library; wire: WireInstance; setEnd: (side: "end_a" | "end_b", end: WireEnd) => string | void }) {
+  const [problem, setProblem] = useState("");
+  const choices = useMemo(() => endChoices(project, library), [project, library]);
+  const field = (label: string, side: "end_a" | "end_b") => (
+    <Field label={label}>
+      <EndInput
+        project={project}
+        library={library}
+        choices={choices}
+        end={wire[side]}
+        label={label}
+        fn={wire.specific_name}
+        other={side === "end_a" ? wire.end_b : wire.end_a}
+        className="inspector-input inspector-input-wide"
+        onChange={(end) => {
+          setProblem("");
+          return setEnd(side, end);
+        }}
+        onProblem={setProblem}
+      />
+    </Field>
+  );
+  return (
+    <>
+      {field("From", "end_a")}
+      {field("To", "end_b")}
+      {problem && <p className="diagram-notice" role="alert">{problem}</p>}
+    </>
+  );
+}
+
 export default function Inspector({ project, setProject, library, selection, onSelect, findings, report, electrical, projectRevision }: Props) {
+  const numbers = useBreakoutNumbers();
   if (!project || !selection) {
     return (
       <div className="inspector-panel">
@@ -334,7 +340,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     );
   }
 
-  const nodeOptions = project.nodes.map((n) => ({ value: n.id, label: nodeLabel(project, n) }));
+  const nodeOptions = nodeChoices(project, numbers).map((n) => ({ value: n.id, label: n.label }));
 
   let title = "";
   let fields: ReactNode = null;
@@ -399,7 +405,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     const node = project.nodes.find((n) => n.id === selection.id);
     if (node) {
       const set = (patch: Partial<Node>) => setProject(patchItem(project, "nodes", node.id, patch));
-      title = `Node ${node.id}`;
+      title = nodeName(project, node.id, numbers);
       fields = (
         <>
           <Field label="Kind">
@@ -462,7 +468,7 @@ export default function Inspector({ project, setProject, library, selection, onS
                           checked={on}
                           onChange={() => set({ termination_segment_ids: on ? node.termination_segment_ids.filter((id) => id !== s.id) : [...node.termination_segment_ids, s.id].sort((a, b) => a - b) })}
                         />{" "}
-                        S{s.id} → {other ? nodeLabel(project, other) : "?"}
+                        {other ? nodeName(project, other.id, numbers) : "?"} · {s.length_mm} mm
                       </label>
                     );
                   })}
@@ -492,7 +498,7 @@ export default function Inspector({ project, setProject, library, selection, onS
     const seg = project.segments.find((s) => s.id === selection.id);
     if (seg) {
       const set = (patch: Partial<typeof seg>) => setProject(patchItem(project, "segments", seg.id, patch));
-      title = `Segment S${seg.id}`;
+      title = `${segmentName(project, seg.id, numbers)} · S${seg.id}`;
       fields = (
         <>
           <Field label="From">
@@ -529,7 +535,6 @@ export default function Inspector({ project, setProject, library, selection, onS
     const c = project.connector_instances.find((x) => x.id === selection.id);
     if (c) {
       const set = (patch: Partial<ConnectorInstance>) => setProject(patchItem(project, "connector_instances", c.id, patch));
-      const isBoot = c.termination === "boot_straight" || c.termination === "boot_90";
       title = connectorName(c) || "Connector";
       fields = (
         <>
@@ -545,7 +550,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               onChange={(choice) => setProject(changeConnectorPart(project, library, c.id, choice.partId, choice.deviceConnectorId))}
             />
           </Field>
-          <Field label="Node"><Select value={c.node_id} options={nodeOptions} onChange={(v) => v !== null && set({ node_id: v })} /></Field>
+          <Field label="Placed at"><Select value={c.node_id} options={nodeOptions} onChange={(v) => v !== null && set({ node_id: v })} /></Field>
           <Field label="Status">
             <Select value={c.status} options={[{ value: "complete", label: "Complete" }, { value: "pending", label: "Pending" }]} onChange={(v) => v && set({ status: v as ConnectorInstance["status"] })} />
           </Field>
@@ -557,14 +562,9 @@ export default function Inspector({ project, setProject, library, selection, onS
               onChange={(v) => set({ termination: v, termination_library_part_id: null })}
             />
           </Field>
-          {isBoot && (
-            <Field label="Boot">
-              <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.accessory_defs} value={c.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
-            </Field>
-          )}
-          {c.termination === "adhesive_heatshrink" && (
-            <Field label="Covering">
-              <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.covering_defs} value={c.termination_library_part_id} empty="—" onChange={(v) => set({ termination_library_part_id: v })} />
+          {terminationPart(library, c) && (
+            <Field label={terminationPart(library, c)!.label}>
+              <TerminationPartSelect className="inspector-input inspector-input-wide" library={library} connector={c} onChange={(v) => set({ termination_library_part_id: v })} />
             </Field>
           )}
           <Field label="Interconnect">
@@ -576,7 +576,7 @@ export default function Inspector({ project, setProject, library, selection, onS
             <Field label="Mates with"><TextInput value={c.mates_with ?? ""} onChange={(v) => set({ mates_with: v || null })} placeholder="other harness / connector" /></Field>
           )}
           <Field label="Hidden">
-            <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} bare />
+            <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} />
           </Field>
           <p className="hint inspector-hint">Its pinout (wires per pin) and external references: Connectors tab.</p>
         </>
@@ -613,9 +613,9 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="ID"><TextInput value={s.short_id} onChange={(v) => set({ short_id: v })} placeholder="SP1" /></Field>
           <Field label="Name"><TextInput value={s.name} onChange={(v) => set({ name: v })} placeholder="e.g. Coils pin 2" /></Field>
           <Field label="Part"><PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.splice_defs} value={s.library_part_id} onChange={(v) => v !== null && set({ library_part_id: v })} /></Field>
-          <LocationFields project={project} item={s} nodeOptions={nodeOptions} set={set} />
+          <LocationFields project={project} item={s} set={set} />
           <Field label="Hidden">
-            <HiddenField hidden={s.hidden} kind="splice" onChange={(hidden) => set({ hidden })} bare />
+            <HiddenField hidden={s.hidden} kind="splice" onChange={(hidden) => set({ hidden })} />
           </Field>
         </>
       );
@@ -639,7 +639,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               onChange={(v) => v !== null && set({ library_part_id: v })}
             />
           </Field>
-          <LocationFields project={project} item={c} nodeOptions={nodeOptions} set={set} />
+          <LocationFields project={project} item={c} set={set} />
         </>
       );
     }
@@ -647,13 +647,9 @@ export default function Inspector({ project, setProject, library, selection, onS
     const w = project.wire_instances.find((x) => x.id === selection.id);
     if (w) {
       const set = (patch: Partial<typeof w>) => setProject(patchItem(project, "wire_instances", w.id, patch));
-      // Cambiar una punta con la otra en una vía: la misma regla que "Goes to"
-      // en el pinout (si el destino tiene un cable que espera, se usa ese).
-      const setEnd = (side: "end_a" | "end_b", end: WireEnd) => {
-        const fixed = side === "end_a" ? w.end_b : w.end_a;
-        if (fixed.kind !== "cavity" || fixed.cavity_assignment_id === null) return set({ [side]: end });
-        const done = connectFromPin(project, library, null, fixed.cavity_assignment_id, w.id, end);
-        if (typeof done === "string") return;
+      const setEnd = (side: "end_a" | "end_b", end: WireEnd): string | void => {
+        const done = setWireEnd(project, library, w, side, end);
+        if (typeof done === "string") return done;
         setProject(done.project);
         if (done.wireId !== w.id) onSelect({ kind: "wire", id: done.wireId });
       };
@@ -671,10 +667,7 @@ export default function Inspector({ project, setProject, library, selection, onS
             />
           </Field>
           <Field label="Color">
-            <span className="inspector-input-row">
-              <span className="swatch" style={{ background: swatchBackground(w.color) }} />
-              <TextInput value={w.color ?? ""} onChange={(v) => set({ color: v || null })} placeholder="e.g. violet" />
-            </span>
+            <ColorInput project={project} color={w.color} className="inspector-input inspector-input-wide" onChange={(color) => set({ color })} />
           </Field>
           <Field label="Wire">
             <PartSelect
@@ -701,8 +694,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               <span className="hint">This wire type has no conductors: set them in Library → Wires.</span>
             )}
           </Field>
-          <Field label="From"><EndEditor end={w.end_a} project={project} onChange={(end) => setEnd("end_a", end)} /></Field>
-          <Field label="To"><EndEditor end={w.end_b} project={project} onChange={(end) => setEnd("end_b", end)} /></Field>
+          <WireEnds key={w.id} project={project} library={library} wire={w} setEnd={setEnd} />
           <Field label="Length"><WireLength wire={w} report={report} projectRevision={projectRevision} /></Field>
           <Field label="Cut length by hand">
             <NumberField value={w.manual_length_mm} nullable unit="mm" placeholder="auto" info="Empty: the cut length from the route. A length set here is the cut length as it is: no margin, and it works even without a route." onCommit={(v) => set({ manual_length_mm: v })} />

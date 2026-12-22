@@ -8,6 +8,8 @@ import type { CableCutLength, CoveringCut, PinDestinations, SegmentDiameterInfo,
 import { devicePinName, partLabel, partNameAndNumber, type Library } from "../model/library.ts";
 import { endLabel } from "./projectEdit.ts";
 import { componentName, connectorName, groundName, pinName, spliceName } from "./names.ts";
+import { branchOrder, breakoutNumbers } from "./breakouts.ts";
+import { nodeName } from "./nodeLabels.ts";
 import type { ConnectorInstance, ProjectData, WireEnd, WireInstance } from "../model/project";
 
 export type CutSort = "pin" | "type" | "length";
@@ -212,17 +214,6 @@ function sheetEndLabel(project: ProjectData, end: WireEnd): string {
 export function matesWith(connector: ConnectorInstance): string | null {
   if (!connector.is_interconnect) return null;
   return `⇄ ${connector.mates_with?.trim() || "other harness"}`;
-}
-
-/** Cómo se llama un nodo en las hojas: su conector, masa o splice; si no, "Breakout N" / "Node N". */
-export function nodeName(project: ProjectData, nodeId: number): string {
-  const connector = project.connector_instances.find((c) => c.node_id === nodeId);
-  if (connector) return connectorName(connector);
-  const ground = project.ground_points.find((g) => g.node_id === nodeId);
-  if (ground) return groundName(ground);
-  const splice = project.splice_instances.find((s) => s.node_id === nodeId);
-  if (splice) return spliceName(splice);
-  return `${project.nodes.find((n) => n.id === nodeId)?.kind === "breakout" ? "Breakout" : "Node"} ${nodeId}`;
 }
 
 export interface CoveringRow {
@@ -434,6 +425,17 @@ export function insulationTones(color: string | null): string[] {
   });
 }
 
+/**
+ * Los colores para elegir en un cable: primero los del arnés, los más usados
+ * adelante, y después los demás. En minúsculas, como los de las categorías.
+ */
+export function wireColorNames(project: ProjectData): string[] {
+  const used = new Map<string, number>();
+  for (const w of project.wire_instances) if (colorKey(w.color)) used.set(colorKey(w.color), (used.get(colorKey(w.color)) ?? 0) + 1);
+  const usual = ["red", "black", "blue", "violet", "white", "green", "yellow", "orange", "brown", "grey", "pink", "tan"];
+  return [...new Set([...[...used].sort((a, b) => b[1] - a[1]).map(([name]) => name), ...usual])];
+}
+
 /** El tono de base de un cable, y un gris si no tiene color. */
 export const insulationColor = (color: string | null): string => insulationTones(color)[0] ?? UNKNOWN_TONE;
 
@@ -538,59 +540,18 @@ export interface AssemblyBranch {
 
 /**
  * Esqueleto del arnés para la hoja de armado, como la hoja a mano del taller:
- * el conector principal (0) y los breakouts numerados, cada uno con sus salidas
- * (largo, conector y termo de cada tramo). Se numera recorriendo desde el
- * principal; en cada breakout, la rama más grande se numera última, así el
- * tronco queda 1, 2, 3… y las ramas laterales después. Las salidas van en el
- * orden del diagrama (de arriba abajo).
+ * el conector principal (0) y los breakouts numerados (`branchOrder`), cada uno
+ * con sus salidas (largo, conector y termo de cada tramo), en el orden del
+ * diagrama (de arriba abajo).
  */
 export function assemblyBranches(project: ProjectData, library: Library, diameters: SegmentDiameterInfo[]): AssemblyBranch[] {
-  const main = project.connector_instances.find((c) => c.id === project.project.main_connector_instance_id);
-  const root = main?.node_id ?? project.connector_instances[0]?.node_id ?? project.nodes[0]?.id;
-  if (root === undefined) return [];
+  const steps = branchOrder(project);
+  const numbers = breakoutNumbers(project);
   const links = (n: number) => project.segments.filter((s) => s.node_a_id === n || s.node_b_id === n).map((s) => ({ seg: s, to: s.node_a_id === n ? s.node_b_id : s.node_a_id }));
-  const size = (n: number, from: number): number => 1 + links(n).filter((l) => l.to !== from).reduce((t, l) => t + size(l.to, n), 0);
   const y = (n: number) => project.nodes.find((x) => x.id === n)?.diagram_y ?? 0;
   const at = (n: number | null) => {
     const p = project.nodes.find((x) => x.id === n);
     return p?.diagram_x != null && p.diagram_y != null ? { x: p.diagram_x, y: p.diagram_y } : null;
-  };
-  const branches: AssemblyBranch[] = [];
-  const visit = (node: number, from: number | null, parentNum: number | null, inSeg: { length_mm: number; id: number } | null) => {
-    const branch: AssemblyBranch = {
-      num: branches.length,
-      nodeId: node,
-      parentNum,
-      inLengthMm: inSeg?.length_mm ?? 0,
-      inHs: inSeg ? segmentHeatShrink(project, library, inSeg.id, diameters) : null,
-      outlets: [],
-    };
-    branches.push(branch);
-    const out = links(node).filter((l) => l.to !== from);
-    const isLeaf = (l: { to: number }) => links(l.to).length <= 1;
-    // Primero se numeran las ramas chicas; la más grande (el tronco) al final.
-    const sub = out.filter((l) => !isLeaf(l)).sort((a, b) => size(a.to, node) - size(b.to, node));
-    const nums = new Map<number, number>();
-    for (const l of sub) {
-      nums.set(l.to, branches.length);
-      visit(l.to, node, branch.num, l.seg);
-    }
-    branch.outlets = out
-      .sort((a, b) => y(a.to) - y(b.to))
-      .map((l) => {
-        const connectors = project.connector_instances.filter((c) => c.node_id === l.to);
-        const ground = project.ground_points.find((g) => g.node_id === l.to);
-        return {
-          nodeId: l.to,
-          name: connectors.map(connectorName).join(" / ") || (ground ? groundName(ground) : "") || (isLeaf(l) ? nodeName(project, l.to) : ""),
-          part: connectors.map((c) => partNameAndNumber(library, c.library_part_id)).join(" / ") || (ground ? partNameAndNumber(library, ground.terminal_library_part_id) : ""),
-          matesWith: connectors.map(matesWith).filter(Boolean).join(" / ") || null,
-          lengthMm: l.seg.length_mm,
-          hs: segmentHeatShrink(project, library, l.seg.id, diameters),
-          branch: nums.get(l.to) ?? null,
-          ...side(node, from, l.to, l.seg.leaves_backward),
-        };
-      });
   };
   // Del mismo lado que el tramo que llega (ángulo de menos de 90° con él, en el diagrama) = hacia atrás.
   const side = (node: number, from: number | null, to: number, flag: boolean) => {
@@ -601,8 +562,34 @@ export function assemblyBranches(project: ProjectData, library: Library, diamete
     // Arriba o abajo del tramo que llega, mirando el breakout con ese tramo a la izquierda.
     return { backward, above: backward ? inX * outY - inY * outX > 0 : null };
   };
-  visit(root, null, null, null);
-  return branches;
+  return steps.map(({ nodeId, parentNum, segment }, num) => {
+    const from = parentNum === null ? null : steps[parentNum].nodeId;
+    return {
+      num,
+      nodeId,
+      parentNum,
+      inLengthMm: segment?.length_mm ?? 0,
+      inHs: segment ? segmentHeatShrink(project, library, segment.id, diameters) : null,
+      outlets: links(nodeId)
+        .filter((l) => l.seg !== segment)
+        .sort((a, b) => y(a.to) - y(b.to))
+        .map((l) => {
+          const connectors = project.connector_instances.filter((c) => c.node_id === l.to);
+          const ground = project.ground_points.find((g) => g.node_id === l.to);
+          const branch = numbers.get(l.to) ?? null;
+          return {
+            nodeId: l.to,
+            name: connectors.map(connectorName).join(" / ") || (ground ? groundName(ground) : "") || (branch === null ? nodeName(project, l.to) : ""),
+            part: connectors.map((c) => partNameAndNumber(library, c.library_part_id)).join(" / ") || (ground ? partNameAndNumber(library, ground.terminal_library_part_id) : ""),
+            matesWith: connectors.map(matesWith).filter(Boolean).join(" / ") || null,
+            lengthMm: l.seg.length_mm,
+            hs: segmentHeatShrink(project, library, l.seg.id, diameters),
+            branch,
+            ...side(nodeId, from, l.to, l.seg.leaves_backward),
+          };
+        }),
+    };
+  });
 }
 
 /**

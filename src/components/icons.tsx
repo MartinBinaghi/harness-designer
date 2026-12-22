@@ -97,3 +97,13 @@ export function CloseIcon() {
     </svg>
   );
 }
+
+/** Volver al ancho original (columnas de una tabla). */
+export function ResetIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 12a8 8 0 108-8H5" />
+      <path d="M8 1L5 4l3 3" />
+    </svg>
+  );
+}

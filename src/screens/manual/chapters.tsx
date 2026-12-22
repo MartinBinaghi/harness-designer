@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import connectorsImg from "../../assets/manual/connectors.png";
 import diagramImg from "../../assets/manual/diagram.png";
+import goesToImg from "../../assets/manual/goesto.png";
 import pinoutImg from "../../assets/manual/pinout.png";
 import schematicImg from "../../assets/manual/schematic.png";
 
@@ -217,7 +218,12 @@ export const chapters: Chapter[] = [
         <p>
           El arnés se arma con <strong>nodos</strong> (los extremos con conector, los breakouts, las masas) unidos por <strong>tramos</strong> con su largo. Lo más
           cómodo es dibujarlo en <U>Diagram</U>; <U>Topology</U> muestra lo mismo en tablas. El dibujo se acomoda a gusto y no está a escala: lo que vale es el largo
-          escrito. Con <U>To scale</U>, cada tramo se dibuja con su largo real: al arrastrar un nodo, llega hasta donde ese largo alcanza.
+          escrito. Con <U>To scale</U>, cada tramo se dibuja con su largo real: una rama nueva toma el largo con el que se la dibujó (después se corrige), y al
+          arrastrar un nodo, llega hasta donde ese largo alcanza. La escala no cambia sola: si algún tramo queda muy chico, aparece <U>Adjust the scale</U>.
+        </p>
+        <p>
+          Cada breakout lleva un número, el mismo en el dibujo, el árbol, las tablas y las hojas impresas. Se numeran desde el conector principal, así que al
+          agregar o sacar ramas pueden cambiar: conviene imprimir juntas las hojas que se llevan a la mesa.
         </p>
         <table>
           <thead><tr><th>Un tramo…</th><th>Quiere decir</th></tr></thead>
@@ -275,21 +281,27 @@ export const chapters: Chapter[] = [
           Acá se carga casi todo. A la izquierda se elige el conector; a la derecha está su pinout, <strong>con una fila por pin</strong>. Al escribir en un pin
           vacío se crea el cable. Es el mismo pinout que aparece con doble clic en el conector, en <U>Diagram</U>.
         </p>
-        <Shot src={connectorsImg} caption="Connectors. Con los dos botones de arriba a la derecha se ocultan el árbol y el Inspector, para tener más lugar." />
+        <Shot src={connectorsImg} caption="Connectors. Con los dos botones de arriba a la derecha se muestran u ocultan el árbol y el Inspector, para tener más lugar." />
+        <p>
+          <U>+ New connector</U> pide primero la pieza y el nombre. En la lista, el número es cuántos pines tienen cable.
+        </p>
         <table>
           <tbody>
             <tr><th>Function</th><td>Qué es: "5V", "Temp. agua", "12V+ Bobina 1".</td></tr>
             <tr><th>Category</th><td>El tipo de señal. Le pone al cable el color sugerido, si no tiene uno elegido a mano.</td></tr>
             <tr><th>Goes to</th><td>A dónde va (ver abajo). Si es un splice, debajo aparece dónde termina de verdad.</td></tr>
             <tr><th>Wire</th><td>El tipo de cable. El programa propone uno que entre en el contacto.</td></tr>
-            <tr><th>Color</th><td>El color del cable, en inglés (<code>red</code>, <code>blue</code>) para que el programa lo dibuje; de dos colores, <code>red/white</code>.</td></tr>
-            <tr><th>Length</th><td>El largo de corte, calculado (<U>auto</U>) o puesto a mano (<U>manual</U>). Una raya quiere decir que todavía no se puede calcular.</td></tr>
+            <tr><th>Color</th><td>El color del cable: se elige de la lista o se escribe, en inglés (<code>red</code>, <code>blue</code>) para que el programa lo dibuje; de dos colores, <code>red/white</code>.</td></tr>
+            <tr><th>Length</th><td>El largo de corte en mm, calculado; <U>by hand</U> si se puso a mano. Una raya quiere decir que todavía no se puede calcular.</td></tr>
           </tbody>
         </table>
         <h3>Cómo se escribe el destino (Goes to)</h3>
         <p>
-          Al escribir aparece una lista con lo que coincide: se elige con un clic, o con las flechas y <kbd>Enter</kbd>. Alcanza con parte del nombre.
+          Con el campo vacío, un clic muestra a dónde se puede ir: primero los pines que esperan un cable con la misma función, y después los conectores (al
+          elegir uno se ven sus pines), los splices y las masas. Al escribir quedan los que coinciden, por su nombre o <strong>por lo que hacen</strong>:{" "}
+          <code>damper</code> encuentra los pines de ese cable. Se elige con un clic, o con las flechas y <kbd>Enter</kbd>.
         </p>
+        <Shot src={goesToImg} caption="Al lado de cada pin dice qué función cumple y a dónde va, o si está libre." />
         <table>
           <tbody>
             <tr><th>Un pin</th><td>Nombre del conector, dos puntos y el pin: <code>MAP:2</code>, <code>Motor:EE</code>. También con su código: <code>X2:2</code></td></tr>
@@ -313,8 +325,11 @@ export const chapters: Chapter[] = [
             <U>↓ next</U> copia esa fila al próximo pin libre, para cables casi iguales.
           </li>
           <li>
+            <kbd>Enter</kbd> pasa a la misma columna de la fila de abajo, como en una planilla.
+          </li>
+          <li>
             <U>Duplicate</U> copia el conector entero con su pinout (bobinas, inyectores). Los cables que iban al pin de otro conector quedan sin destino, para
-            completarlos, y al conector nuevo hay que ubicarlo en el recorrido (<U>Node</U>).
+            completarlos, y al conector nuevo hay que ubicarlo en el recorrido (<U>Placed at</U>).
           </li>
           <li>
             <U>+ wire</U> agrega otro cable al mismo pin.
@@ -323,6 +338,12 @@ export const chapters: Chapter[] = [
         <p>
           Cuando el conector está terminado, <U>Status</U> pasa de <U>Pending</U> a <U>Complete</U>.
         </p>
+        <h3>Si un texto no entra en su columna</h3>
+        <p>
+          En todas las tablas, el borde del título de cada columna se arrastra para ensancharla; con doble clic queda del ancho de su contenido. Al pasar el
+          mouse por algo cortado se lee entero. Los anchos se recuerdan en esa computadora, y la flechita del final del título los vuelve a los originales. El
+          árbol, el Inspector y la lista de conectores también se ensanchan desde su borde.
+        </p>
         <h3>Casos especiales</h3>
         <ul>
           <li>
@@ -330,15 +351,14 @@ export const chapters: Chapter[] = [
             se ve con "⇄" debajo del conector en el diagrama, la hoja de armado y el pinout. Aparece además una columna para anotar qué hay del otro lado de cada pin.
           </li>
           <li>
-            <strong>Conector que no va en esta versión del arnés</strong> (el chasis sin wastegate): marcar <U>Hidden</U> (<U>not in this version</U>). Queda
+            <strong>Conector que no va en esta versión del arnés</strong> (el chasis sin wastegate): marcar <U>Not in this version</U>. Queda
             cargado, pero ni él ni lo que solo existe por él (sus cables, los splices que lo alimentan, su rama) salen en el diagrama, el esquema ni las hojas,
             ni se cortan ni se compran. Un splice que se queda con un solo cable se va con ese cable. Si queda un splice que todavía une varios cables pero ya no
             alimenta nada (en la wastegate, el de las tres salidas del PDM), se oculta también: en <U>Splices</U> (o en el Inspector) marcar <U>Hidden</U>, y esas
             vías del PDM quedan en n/c. En la lista dice <U>hidden</U>. Para volver a usarlo, se desmarca.
           </li>
           <li>
-            <strong>Cable que llega hasta un lugar y queda suelto:</strong> clic en el cable y, en el Inspector, en la punta suelta (<U>From</U> o <U>To</U>),{" "}
-            <U>loose at a node</U>.
+            <strong>Cable que llega hasta un lugar y queda suelto:</strong> en <U>Goes to</U>, escribir <code>loose</code> y elegir el lugar.
           </li>
           <li>
             <strong>Poner un largo a mano:</strong> clic en el cable y, en el Inspector, <U>Cut length by hand</U>. Se corta tal cual: no se le suma margen.
@@ -366,8 +386,8 @@ export const chapters: Chapter[] = [
             <U>Splices</U> → <U>+ New splice</U>, y ponerle un nombre que diga qué une ("5V sensores").
           </li>
           <li>
-            <strong>Ubicarlo</strong>, en el Inspector, con <U>Location</U>: en un nodo (<U>At a node</U>) o sobre un tramo, a tantos milímetros de una punta (
-            <U>On a segment</U>).
+            <strong>Ubicarlo</strong> en su misma fila, con <U>Location</U>: en un conector o breakout, o sobre un tramo. Se busca escribiendo el nombre
+            ("Lambda"). En un tramo, <U>Distance</U> es a cuántos milímetros está, y <U>Measured from</U>, desde qué punta.
           </li>
           <li>
             En <U>Connectors</U>, ponerlo como destino de cada cable que le llega.
@@ -375,7 +395,7 @@ export const chapters: Chapter[] = [
         </ol>
         <Note>
           Un splice nuevo aparece en un nodo cualquiera: hay que ubicarlo. Si queda en el mismo nodo que un conector, el cable entre los dos sale con 0 mm de corte.
-          Si va unos centímetros detrás del conector, usá "On a segment" con la distancia real.
+          Si va unos centímetros detrás del conector, elegí el tramo que llega a él, con la distancia real.
         </Note>
         <h3>Una masa</h3>
         <ol>
@@ -506,7 +526,8 @@ export const chapters: Chapter[] = [
           </tbody>
         </table>
         <p>
-          <U>Costs</U> tiene la lista de materiales y el costo en dólares. Las horas, el valor de la hora y la ganancia (<U>Markup</U>) se cargan en los datos del
+          <U>Costs</U> tiene, cada uno en su pestaña, los materiales con el costo en dólares, los largos de corte, los termos, los boots y moldes, y el calibre de
+          salida de cada splice. Las horas, el valor de la hora y la ganancia (<U>Markup</U>) se cargan en los datos del
           arnés (clic en su nombre, en el árbol).
         </p>
       </>

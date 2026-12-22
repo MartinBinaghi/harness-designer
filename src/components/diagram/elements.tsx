@@ -128,6 +128,7 @@ function Point({ d }: { d: HarnessNodeData }) {
       <CenterHandles />
       <BranchHandle />
       <div className="dg-point-labels">
+        {d.number !== null && <div className="dg-point-number" title={`Breakout ${d.number}`}>{d.number}</div>}
         {d.notes.map((n) => (
           <div key={n}>{n}</div>
         ))}

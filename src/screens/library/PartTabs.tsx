@@ -3,7 +3,8 @@ import type { AccessoryDef, AccessoryDefConnectorMatch, ComponentDef, ContactDef
 import { TrashIcon } from "../../components/icons";
 import { addPart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { libraryPartText, searchParts } from "../../logic/partSearch";
-import { FilterBar, NewPart, PartFields, type TabProps } from "./shared";
+import { FilterBar, NewPart, PART_COLUMNS, PartFields, type TabProps } from "./shared";
+import { DataTable, type Column } from "../../components/DataTable";
 import { NumberInput } from "../../components/NumberInput";
 
 /**
@@ -11,6 +12,68 @@ import { NumberInput } from "../../components/NumberInput";
  * contactos, tapones, cables, splices, componentes, coberturas, accesorios y
  * moldes en T.
  */
+
+const DELETE_COLUMN: Column = { id: "actions", width: 44 };
+const CONTACTS_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "gender", label: "Gender", width: 92 },
+  { id: "contact-size", label: "Contact size", width: 108 },
+  { id: "min-gauge", label: "Min. gauge", width: 98 },
+  { id: "max-gauge", label: "Max. gauge", width: 98 },
+  { id: "max-current", label: "Max. A", width: 74, numeric: true, title: "Maximum continuous current of the contact, from the manufacturer" },
+  DELETE_COLUMN,
+];
+const SEAL_PLUGS_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "contact-size", label: "Contact size", width: 108 },
+  DELETE_COLUMN,
+];
+const WIRE_TYPES_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "gauge", label: "Gauge", width: 88 },
+  { id: "spec", label: "Spec", width: 120 },
+  { id: "color", label: "Color", width: 90 },
+  { id: "diameter", label: "OD (mm)", width: 84, numeric: true },
+  { id: "cut-margin", label: "Cut margin %", width: 112, numeric: true },
+  { id: "free-air", label: "Free air A", width: 94, numeric: true, title: "Current of a single wire in free air, 40 °C ambient and 60 °C rise, per conductor (the base library uses Raychem's). The capacity where it runs is worked out from the bundle and the harness ambient." },
+  { id: "max-temperature", label: "Max. °C", width: 82, numeric: true, title: "Maximum temperature the wire takes (°C; 150 for M22759/32)" },
+  { id: "resistance", label: "mΩ/m", width: 76, numeric: true, title: "Conductor resistance at 20 °C, per conductor" },
+  { id: "conductors", label: "Conductors", width: 104, numeric: true, title: "More than 1: a bought multi-conductor cable (twisted pair, multicore). In the harness its conductors are the wires of one cable (WC), cut and bought once; OD is the whole cable's." },
+  DELETE_COLUMN,
+];
+const SPLICE_TYPES_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "min-gauge", label: "Min. gauge", width: 98 },
+  { id: "max-gauge", label: "Max. gauge", width: 98 },
+  { id: "max-wires", label: "Max. wires", width: 96, numeric: true },
+  DELETE_COLUMN,
+];
+const COMPONENTS_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "type", label: "Type", width: 120 },
+  { id: "value", label: "Value", width: 100 },
+  { id: "package", label: "Package", width: 110 },
+  DELETE_COLUMN,
+];
+const COVERINGS_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "supplied", label: "Supplied (mm)", width: 118, numeric: true },
+  { id: "shrunk", label: "Shrunk (mm)", width: 112, numeric: true },
+  { id: "wall", label: "Wall (mm)", width: 94, numeric: true },
+  { id: "adhesive", label: "Adhesive", width: 86 },
+  DELETE_COLUMN,
+];
+const BOOTS_COLUMNS: Column[] = [
+  ...PART_COLUMNS,
+  { id: "orientation", label: "Orientation", width: 108 },
+  { id: "cable-min", label: "Cable min (mm)", width: 122, numeric: true },
+  { id: "cable-max", label: "Cable max (mm)", width: 126, numeric: true },
+  { id: "leg", label: "Leg (mm)", width: 84, numeric: true },
+  { id: "overlap", label: "Overlap (mm)", width: 112, numeric: true },
+  { id: "compatible", label: "Compatible (series:shell, …)", width: 220, min: 110, grow: 2 },
+  DELETE_COLUMN,
+];
+const T_MOLD_COLUMNS: Column[] = [...PART_COLUMNS, { id: "overlap", label: "Overlap (mm)", width: 112, numeric: true }, DELETE_COLUMN];
 
 export function ContactDefsTab({ library, setLibrary, partById, deletePart }: TabProps) {
   const [search, setSearch] = useState("");
@@ -54,11 +117,7 @@ export function ContactDefsTab({ library, setLibrary, partById, deletePart }: Ta
           <option value="female">Female</option>
         </select>
       </FilterBar>
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Gender</th><th>Contact size</th><th>Min. gauge</th><th>Max. gauge</th><th title="Maximum continuous current of the contact, from the manufacturer">Max. A</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-contacts" columns={CONTACTS_COLUMNS}>
           {visible.map((cd) => {
             const part = partById(cd.part_id);
             if (!part) return null;
@@ -74,10 +133,10 @@ export function ContactDefsTab({ library, setLibrary, partById, deletePart }: Ta
                 <td><input value={cd.contact_size} onChange={(e) => setLibrary(updateSubtype<"contact_defs", ContactDef>(library, "contact_defs", cd.part_id, { contact_size: e.currentTarget.value }))} /></td>
                 <td><input value={cd.gauge_min ?? ""} onChange={(e) => setLibrary(updateSubtype<"contact_defs", ContactDef>(library, "contact_defs", cd.part_id, { gauge_min: e.currentTarget.value || null }))} /></td>
                 <td><input value={cd.gauge_max ?? ""} onChange={(e) => setLibrary(updateSubtype<"contact_defs", ContactDef>(library, "contact_defs", cd.part_id, { gauge_max: e.currentTarget.value || null }))} /></td>
-                <td>
-                  <NumberInput nullable width="5em" value={cd.max_current_a} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"contact_defs", ContactDef>(library, "contact_defs", cd.part_id, { max_current_a: v }))} />
+                <td className="num">
+                  <NumberInput nullable value={cd.max_current_a} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"contact_defs", ContactDef>(library, "contact_defs", cd.part_id, { max_current_a: v }))} />
                 </td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("contact_defs", cd.part_id)} title="Delete" aria-label="Delete contact">
                     <TrashIcon />
                   </button>
@@ -85,8 +144,7 @@ export function ContactDefsTab({ library, setLibrary, partById, deletePart }: Ta
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -114,11 +172,7 @@ export function SealPlugDefsTab({ library, setLibrary, partById, deletePart }: T
         count={visible.length}
         total={library.seal_plug_defs.length}
       />
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Contact size</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-seal-plugs" columns={SEAL_PLUGS_COLUMNS}>
           {visible.map((sp) => {
             const part = partById(sp.part_id);
             if (!part) return null;
@@ -126,7 +180,7 @@ export function SealPlugDefsTab({ library, setLibrary, partById, deletePart }: T
               <tr key={sp.part_id}>
                 <PartFields part={part} onChange={(patch) => setLibrary(updatePart(library, part.id, patch))} />
                 <td><input value={sp.contact_size} onChange={(e) => setLibrary(updateSubtype<"seal_plug_defs", SealPlugDef>(library, "seal_plug_defs", sp.part_id, { contact_size: e.currentTarget.value }))} /></td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("seal_plug_defs", sp.part_id)} title="Delete" aria-label="Delete seal plug">
                     <TrashIcon />
                   </button>
@@ -134,8 +188,7 @@ export function SealPlugDefsTab({ library, setLibrary, partById, deletePart }: T
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -199,18 +252,7 @@ export function WireDefsTab({ library, setLibrary, partById, deletePart }: TabPr
           {gauges.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
       </FilterBar>
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Gauge</th><th>Spec</th><th>Color</th><th>OD (mm)</th><th>Cut margin %</th>
-            <th title="Current of a single wire in free air, 40 °C ambient and 60 °C rise, per conductor (the base library uses Raychem's). The capacity where it runs is worked out from the bundle and the harness ambient.">Free air A</th>
-            <th title="Maximum temperature the wire takes (°C; 150 for M22759/32)">Max. °C</th>
-            <th title="Conductor resistance at 20 °C, per conductor">mΩ/m</th>
-            <th title="More than 1: a bought multi-conductor cable (twisted pair, multicore). In the harness its conductors are the wires of one cable (WC), cut and bought once; OD is the whole cable's.">Conductors</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-wire-types" columns={WIRE_TYPES_COLUMNS}>
           {visible.map((wd) => {
             const part = partById(wd.part_id);
             if (!part) return null;
@@ -220,25 +262,25 @@ export function WireDefsTab({ library, setLibrary, partById, deletePart }: TabPr
                 <td><input value={wd.gauge} onChange={(e) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { gauge: e.currentTarget.value }))} /></td>
                 <td><input value={wd.spec ?? ""} onChange={(e) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { spec: e.currentTarget.value || null }))} /></td>
                 <td><input value={wd.color ?? ""} onChange={(e) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { color: e.currentTarget.value || null }))} /></td>
-                <td>
+                <td className="num">
                   <NumberInput value={wd.outer_diameter_mm} positive onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { outer_diameter_mm: v }))} />
                 </td>
-                <td>
-                  <NumberInput nullable value={wd.default_cut_margin_pct} placeholder="(project default)" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { default_cut_margin_pct: v }))} />
+                <td className="num">
+                  <NumberInput nullable value={wd.default_cut_margin_pct} placeholder="default" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { default_cut_margin_pct: v }))} />
                 </td>
-                <td>
-                  <NumberInput nullable width="5em" value={wd.free_air_current_a} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { free_air_current_a: v }))} />
+                <td className="num">
+                  <NumberInput nullable value={wd.free_air_current_a} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { free_air_current_a: v }))} />
                 </td>
-                <td>
-                  <NumberInput nullable width="5em" value={wd.max_temperature_c} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { max_temperature_c: v }))} />
+                <td className="num">
+                  <NumberInput nullable value={wd.max_temperature_c} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { max_temperature_c: v }))} />
                 </td>
-                <td>
-                  <NumberInput nullable width="5em" value={wd.resistance_mohm_per_m} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { resistance_mohm_per_m: v }))} />
+                <td className="num">
+                  <NumberInput nullable value={wd.resistance_mohm_per_m} positive placeholder="—" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { resistance_mohm_per_m: v }))} />
                 </td>
-                <td>
-                  <NumberInput value={Math.max(1, wd.conductors.length)} min={1} integer width="4em" onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { conductors: withConductorCount(library, wd, v) }))} />
+                <td className="num">
+                  <NumberInput value={Math.max(1, wd.conductors.length)} min={1} integer onCommit={(v) => setLibrary(updateSubtype<"wire_defs", WireDef>(library, "wire_defs", wd.part_id, { conductors: withConductorCount(library, wd, v) }))} />
                 </td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("wire_defs", wd.part_id)} title="Delete" aria-label="Delete wire">
                     <TrashIcon />
                   </button>
@@ -246,8 +288,7 @@ export function WireDefsTab({ library, setLibrary, partById, deletePart }: TabPr
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -275,11 +316,7 @@ export function SpliceDefsTab({ library, setLibrary, partById, deletePart }: Tab
         count={visible.length}
         total={library.splice_defs.length}
       />
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Min. gauge</th><th>Max. gauge</th><th>Max. wires</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-splice-types" columns={SPLICE_TYPES_COLUMNS}>
           {visible.map((sd) => {
             const part = partById(sd.part_id);
             if (!part) return null;
@@ -288,10 +325,10 @@ export function SpliceDefsTab({ library, setLibrary, partById, deletePart }: Tab
                 <PartFields part={part} onChange={(patch) => setLibrary(updatePart(library, part.id, patch))} />
                 <td><input value={sd.gauge_min ?? ""} onChange={(e) => setLibrary(updateSubtype<"splice_defs", SpliceDef>(library, "splice_defs", sd.part_id, { gauge_min: e.currentTarget.value || null }))} /></td>
                 <td><input value={sd.gauge_max ?? ""} onChange={(e) => setLibrary(updateSubtype<"splice_defs", SpliceDef>(library, "splice_defs", sd.part_id, { gauge_max: e.currentTarget.value || null }))} /></td>
-                <td>
+                <td className="num">
                   <NumberInput value={sd.max_wires} min={1} integer onCommit={(v) => setLibrary(updateSubtype<"splice_defs", SpliceDef>(library, "splice_defs", sd.part_id, { max_wires: v }))} />
                 </td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("splice_defs", sd.part_id)} title="Delete" aria-label="Delete splice">
                     <TrashIcon />
                   </button>
@@ -299,8 +336,7 @@ export function SpliceDefsTab({ library, setLibrary, partById, deletePart }: Tab
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -338,11 +374,7 @@ export function ComponentDefsTab({ library, setLibrary, partById, deletePart }: 
           {types.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </FilterBar>
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Type</th><th>Value</th><th>Package</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-components" columns={COMPONENTS_COLUMNS}>
           {visible.map((cd) => {
             const part = partById(cd.part_id);
             if (!part) return null;
@@ -352,7 +384,7 @@ export function ComponentDefsTab({ library, setLibrary, partById, deletePart }: 
                 <td><input value={cd.component_type} onChange={(e) => setLibrary(updateSubtype<"component_defs", ComponentDef>(library, "component_defs", cd.part_id, { component_type: e.currentTarget.value }))} /></td>
                 <td><input value={cd.value ?? ""} onChange={(e) => setLibrary(updateSubtype<"component_defs", ComponentDef>(library, "component_defs", cd.part_id, { value: e.currentTarget.value || null }))} /></td>
                 <td><input value={cd.package ?? ""} onChange={(e) => setLibrary(updateSubtype<"component_defs", ComponentDef>(library, "component_defs", cd.part_id, { package: e.currentTarget.value || null }))} /></td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("component_defs", cd.part_id)} title="Delete" aria-label="Delete component">
                     <TrashIcon />
                   </button>
@@ -360,8 +392,7 @@ export function ComponentDefsTab({ library, setLibrary, partById, deletePart }: 
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -397,22 +428,18 @@ export function CoveringDefsTab({ library, setLibrary, partById, deletePart }: T
         count={visible.length}
         total={library.covering_defs.length}
       />
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Supplied (mm)</th><th>Shrunk (mm)</th><th>Wall (mm)</th><th>Adhesive</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-coverings" columns={COVERINGS_COLUMNS}>
           {visible.map((cd) => {
             const part = partById(cd.part_id);
             if (!part) return null;
             return (
               <tr key={cd.part_id}>
                 <PartFields part={part} onChange={(patch) => setLibrary(updatePart(library, part.id, patch))} />
-                <td><NumberInput value={cd.supplied_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { supplied_diameter_mm: v }))} /></td>
-                <td><NumberInput value={cd.shrunk_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { shrunk_diameter_mm: v }))} /></td>
-                <td><NumberInput value={cd.shrunk_wall_thickness_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { shrunk_wall_thickness_mm: v }))} /></td>
+                <td className="num"><NumberInput value={cd.supplied_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { supplied_diameter_mm: v }))} /></td>
+                <td className="num"><NumberInput value={cd.shrunk_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { shrunk_diameter_mm: v }))} /></td>
+                <td className="num"><NumberInput value={cd.shrunk_wall_thickness_mm} onCommit={(v) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { shrunk_wall_thickness_mm: v }))} /></td>
                 <td><input type="checkbox" checked={cd.has_adhesive} onChange={(e) => setLibrary(updateSubtype<"covering_defs", CoveringDef>(library, "covering_defs", cd.part_id, { has_adhesive: e.currentTarget.checked }))} /></td>
-                <td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("covering_defs", cd.part_id)} title="Delete" aria-label="Delete covering">
                     <TrashIcon />
                   </button>
@@ -420,8 +447,7 @@ export function CoveringDefsTab({ library, setLibrary, partById, deletePart }: T
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -474,11 +500,7 @@ export function AccessoryDefsTab({ library, setLibrary, partById, deletePart }: 
         count={visible.length}
         total={library.accessory_defs.length}
       />
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Orientation</th><th>Cable min (mm)</th><th>Cable max (mm)</th><th>Leg (mm)</th><th>Overlap (mm)</th><th>Compatible (series:shell, …)</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-boots" columns={BOOTS_COLUMNS}>
           {visible.map((ad) => {
             const part = partById(ad.part_id);
             if (!part) return null;
@@ -491,12 +513,12 @@ export function AccessoryDefsTab({ library, setLibrary, partById, deletePart }: 
                     <option value="right_angle">right angle</option>
                   </select>
                 </td>
-                <td><NumberInput value={ad.cable_side_min_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { cable_side_min_diameter_mm: v }))} /></td>
-                <td><NumberInput value={ad.cable_side_max_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { cable_side_max_diameter_mm: v }))} /></td>
-                <td><NumberInput value={ad.leg_length_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { leg_length_mm: v }))} /></td>
-                <td><NumberInput value={ad.overlap_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { overlap_mm: v }))} /></td>
-                <td><input value={matchesText(ad.compatible_connectors)} onChange={(e) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { compatible_connectors: parseMatchesText(e.currentTarget.value) }))} style={{ width: "10em" }} /></td>
-                <td>
+                <td className="num"><NumberInput value={ad.cable_side_min_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { cable_side_min_diameter_mm: v }))} /></td>
+                <td className="num"><NumberInput value={ad.cable_side_max_diameter_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { cable_side_max_diameter_mm: v }))} /></td>
+                <td className="num"><NumberInput value={ad.leg_length_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { leg_length_mm: v }))} /></td>
+                <td className="num"><NumberInput value={ad.overlap_mm} onCommit={(v) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { overlap_mm: v }))} /></td>
+                <td><input value={matchesText(ad.compatible_connectors)} onChange={(e) => setLibrary(updateSubtype<"accessory_defs", AccessoryDef>(library, "accessory_defs", ad.part_id, { compatible_connectors: parseMatchesText(e.currentTarget.value) }))} /></td>
+                <td className="row-actions">
                   <button className="icon-button" onClick={() => void deletePart("accessory_defs", ad.part_id)} title="Delete" aria-label="Delete boot">
                     <TrashIcon />
                   </button>
@@ -504,8 +526,7 @@ export function AccessoryDefsTab({ library, setLibrary, partById, deletePart }: 
               </tr>
             );
           })}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }
@@ -559,30 +580,27 @@ export function TMoldDefsTab({ library, setLibrary, partById, deletePart }: TabP
         if (!part) return null;
         return (
           <div key={td.part_id} className="query-result" style={{ marginBottom: "1rem" }}>
-            <table>
-              <thead><tr><th>Name</th><th>Part number</th><th>Manufacturer</th><th>USD</th><th>Overlap (mm)</th><th></th></tr></thead>
-              <tbody>
+            <DataTable id="library-t-molds" columns={T_MOLD_COLUMNS}>
                 <tr>
                   <PartFields part={part} onChange={(patch) => setLibrary(updatePart(library, part.id, patch))} />
-                  <td><NumberInput value={td.overlap_mm} onCommit={(v) => updateTd(td.part_id, { overlap_mm: v })} /></td>
-                  <td>
+                  <td className="num"><NumberInput value={td.overlap_mm} onCommit={(v) => updateTd(td.part_id, { overlap_mm: v })} /></td>
+                  <td className="row-actions">
                     <button className="icon-button" onClick={() => void deletePart("t_mold_defs", td.part_id)} title="Delete" aria-label="Delete T-mold">
                       <TrashIcon />
                     </button>
                   </td>
                 </tr>
-              </tbody>
-            </table>
+            </DataTable>
 
             <strong>Legs</strong>
-            <table>
+            <table className="compact-table">
               <thead><tr><th>Min Ø (mm)</th><th>Max Ø (mm)</th><th>Length (mm)</th></tr></thead>
               <tbody>
                 {td.legs.map((leg, i) => (
                   <tr key={i}>
-                    <td><NumberInput value={leg.min_diameter_mm} onCommit={(v) => updateLeg(td, i, { min_diameter_mm: v })} /></td>
-                    <td><NumberInput value={leg.max_diameter_mm} onCommit={(v) => updateLeg(td, i, { max_diameter_mm: v })} /></td>
-                    <td><NumberInput value={leg.leg_length_mm} onCommit={(v) => updateLeg(td, i, { leg_length_mm: v })} /></td>
+                    <td className="num"><NumberInput value={leg.min_diameter_mm} onCommit={(v) => updateLeg(td, i, { min_diameter_mm: v })} /></td>
+                    <td className="num"><NumberInput value={leg.max_diameter_mm} onCommit={(v) => updateLeg(td, i, { max_diameter_mm: v })} /></td>
+                    <td className="num"><NumberInput value={leg.leg_length_mm} onCommit={(v) => updateLeg(td, i, { leg_length_mm: v })} /></td>
                   </tr>
                 ))}
               </tbody>

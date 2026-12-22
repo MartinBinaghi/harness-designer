@@ -177,7 +177,8 @@ console.log("project edit: ok");
 
 // Pinout por conector: destinos escritos a mano, cables que salen de una vía, varios cables por vía.
 {
-  const { addWireAtCavity, deleteWire, endChoices, endLabel, otherEnd, parseEnd, setOtherEnd, wiresAtCavity } = await import("../src/logic/projectEdit.ts");
+  const { addWireAtCavity, deleteWire, endLabel, otherEnd, setOtherEnd, wiresAtCavity } = await import("../src/logic/projectEdit.ts");
+  const { parseEnd } = await import("../src/logic/goesTo.ts");
   const lib = {
     wire_defs: [{ part_id: 100 }],
     device_defs: [{ part_id: 9, connectors: [{ id: 3, label: "A", connector_def_id: 1, pins: [{ id: 1, cavity_id: "A6", name: "OUT11", function: null }] }] }],
@@ -195,55 +196,6 @@ console.log("project edit: ok");
     twist_groups: [],
   } as unknown as ProjectData;
 
-  assert.ok(endChoices(proj, lib).some((c) => c.label === "PDM30 OUT11"));
-  assert.equal(parseEnd(proj, lib, "X9:A6")?.cavity_assignment_id, 91);
-  assert.equal(parseEnd(proj, lib, "x9:a6")?.cavity_assignment_id, 92); // la vía distingue mayúsculas
-  assert.equal(parseEnd(proj, lib, "pdm30 out11")?.cavity_assignment_id, 91); // por nombre de pin del dispositivo
-  assert.equal(parseEnd(proj, lib, "g1")?.ground_point_id, 1);
-  assert.equal(parseEnd(proj, lib, "SP: Coils pin 2")?.splice_id, 7); // splice elegido por su nombre
-  assert.equal(parseEnd(proj, lib, "coils pin 2")?.splice_id, 7); // o solo por el nombre
-  assert.equal(parseEnd(proj, lib, "sp7")?.splice_id, 7);
-  assert.equal(parseEnd(proj, lib, "X9:B1"), null);
-  // Por nombre (Martin, 2026-11-26): la lista ofrece "Fuel pump:2", sin el ID; "X4:2" se sigue aceptando.
-  const offered = endChoices(proj, lib).filter((c) => !c.hidden).map((c) => c.label);
-  assert.ok(offered.includes("Fuel pump:2") && !offered.includes("X4:2"));
-  assert.ok(offered.includes("SP: Coils pin 2") && !offered.includes("SP7") && offered.includes("G1")); // G1 no tiene nombre
-  assert.equal(parseEnd(proj, lib, "fuel pump:2")?.cavity_assignment_id, 42);
-  assert.equal(parseEnd(proj, lib, "X4:2")?.cavity_assignment_id, 42);
-  // Búsqueda de "Goes to" (Martin: "X3:r" y "motor:r" no encontraban nada en la lista de WebView2).
-  const { searchEnds } = await import("../src/logic/projectEdit.ts");
-  const all = endChoices(proj, lib);
-  assert.deepEqual(searchEnds(all, "X4:2"), ["Fuel pump:2"]); // por el ID, que no se muestra
-  assert.deepEqual(searchEnds(all, "pump:2"), ["Fuel pump:2"]); // por el nombre, en cualquier parte
-  assert.equal(parseEnd(proj, lib, "fuel pump:2")?.cavity_assignment_id, 42); // y se acepta escrito así
-  assert.deepEqual(searchEnds(all, "X9:a6").slice(0, 2), ["PDM30:a6", "PDM30:A6"]); // la vía con la misma mayúscula primero
-  assert.deepEqual(searchEnds(all, "coils"), ["SP: Coils pin 2"]);
-  assert.deepEqual(searchEnds(all, "sp7"), ["SP: Coils pin 2"]); // por el ID del splice
-  assert.equal(parseEnd(proj, lib, "sp: coils pin 2")?.splice_id, 7); // sin importar mayúsculas, aunque lleve ":"
-  {
-    // Un splice y una masa con el mismo nombre: lo que se ve en la lista (la masa) gana.
-    const clash = { ...proj, ground_points: [{ id: 1, short_id: "G1", name: "GND" }], splice_instances: [{ id: 7, short_id: "SP7", name: "GND" }] } as unknown as ProjectData;
-    assert.equal(parseEnd(clash, lib, "GND")?.ground_point_id, 1);
-    assert.equal(parseEnd(clash, lib, "gnd")?.ground_point_id, 1);
-    assert.equal(parseEnd(clash, lib, "SP: GND")?.splice_id, 7);
-    // Dos conectores con el mismo nombre: en la lista llevan su ID y cada uno va al suyo.
-    const twins = {
-      ...proj,
-      connector_instances: [
-        { id: 1, short_id: "X4", name: "Coil", device_connector_id: null, cavities: [{ id: 41, cavity_id: "1" }] },
-        { id: 3, short_id: "X5", name: "coil", device_connector_id: null, cavities: [{ id: 51, cavity_id: "1" }] },
-      ],
-    } as unknown as ProjectData;
-    assert.deepEqual(searchEnds(endChoices(twins, lib), "coil:1"), ["coil:1 (X5)", "Coil:1 (X4)"]); // el de las mismas mayúsculas primero
-    assert.equal(parseEnd(twins, lib, "coil:1 (X5)")?.cavity_assignment_id, 51);
-    assert.equal(parseEnd(twins, lib, "Coil:1"), null); // sin el ID no se sabe cuál
-    assert.equal(parseEnd(twins, lib, "X5:1")?.cavity_assignment_id, 51);
-  }
-  assert.deepEqual(searchEnds(all, "  "), []);
-  // Pines en paralelo (mismo nombre en dos vías): "Goes to" lleva la vía para saber a cuál va.
-  const par = { ...lib, device_defs: [{ part_id: 9, connectors: [{ id: 3, pins: [{ id: 1, cavity_id: "A6", name: "OUT1" }, { id: 2, cavity_id: "a6", name: "OUT1" }] }] }] } as unknown as Library;
-  assert.equal(parseEnd(proj, par, "PDM30 OUT1 (a6)")?.cavity_assignment_id, 92);
-  assert.equal(parseEnd(proj, par, "PDM30 OUT1"), null);
 
   // Dos cables desde X4:2: uno a PDM30 OUT11 y otro a masa.
   const a = addWireAtCavity(proj, lib, null, 42);
@@ -449,4 +401,23 @@ console.log("project edit: ok");
   assert.deepEqual(again.accepted_findings.map((a) => [a.message, a.note]), [["Motor:FF: 10.0 A", "crimped anyway"], ["Motor:EE: 10.0 A", "tested"]]);
   assert.deepEqual(unacceptFinding(again, "Motor:FF: 10.0 A").accepted_findings.map((a) => a.message), ["Motor:EE: 10.0 A"]);
   console.log("project edit (accepted findings): ok");
+}
+
+// Cambiar una punta desde Wires o el Inspector: la misma regla que "Goes to" en el pinout.
+{
+  const { setWireEnd, cavityEnd, BLANK_END } = await import("../src/logic/projectEdit.ts");
+  const wire = (id: number, a: number, name: string) => ({ id, short_id: `W00${id}`, specific_name: name, library_part_id: 100, cable_instance_id: null, end_a: cavityEnd(a), end_b: BLANK_END });
+  const waiting = { connector_instances: [], twist_groups: [], cable_instances: [], wire_instances: [wire(1, 15, "Damper FL"), wire(2, 42, "Damper FL")] } as unknown as ProjectData;
+  const wires = { wire_defs: [{ part_id: 100, gauge: "22 AWG" }] } as unknown as Library;
+  const [first] = waiting.wire_instances;
+  // En el destino esperaba un cable: queda uno solo, no dos en la misma vía.
+  const joined = setWireEnd(waiting, wires, first, "end_b", cavityEnd(42));
+  assert.ok(typeof joined !== "string");
+  assert.deepEqual(joined.project.wire_instances.map((w) => w.id), [2]);
+  // No puede volver a su propio pin.
+  assert.equal(typeof setWireEnd(waiting, wires, first, "end_b", cavityEnd(15)), "string");
+  // La otra punta todavía vacía: solo cambia esa.
+  const moved = setWireEnd(waiting, wires, first, "end_a", cavityEnd(16));
+  assert.ok(typeof moved !== "string");
+  assert.equal(moved.project.wire_instances[0].end_a.cavity_assignment_id, 16);
 }

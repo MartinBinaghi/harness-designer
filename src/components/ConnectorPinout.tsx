@@ -3,30 +3,42 @@ import type { CostReport, GaugeFacts, PinDestinations } from "../model/calc";
 import { devicePin, partLabel, type Library } from "../model/library";
 import { TrashIcon } from "./icons";
 import {
-  BLANK_END,
   addWireAtCavity,
+  cavityEnd,
   changeConnectorPart,
   connectFromPin,
   deleteWire,
   duplicateWireToNextPin,
-  endChoices,
-  endLabel,
   otherEnd,
-  parseEnd,
   patchItem,
   setWireType,
   wireCategoryPatch,
   wiresAtCavity,
 } from "../logic/projectEdit";
-import { GoesToInput } from "./GoesToInput";
+import { endChoices, pinFacts } from "../logic/goesTo";
 import { terminatesAt } from "../logic/sheets";
+import { ColorInput } from "./ColorInput";
+import { DataTable, type Column } from "./DataTable";
+import { EndInput } from "./EndInput";
+
+const COLUMNS: Column[] = [
+  { id: "pin", label: "Pin", width: 58 },
+  { id: "function", label: "Function", width: 150, min: 105, grow: 3 },
+  { id: "category", label: "Category", width: 86 },
+  { id: "goes-to", label: "Goes to", width: 170, min: 130, grow: 3, title: "Where the wire ends: a pin, splice or ground. Type part of its name, or of what it does" },
+  { id: "wire", label: "Wire", width: 166, min: 148, grow: 1 },
+  { id: "color", label: "Color", width: 104, min: 88, grow: 1 },
+  { id: "length", label: "Length", width: 78, numeric: true, title: "Cut length (mm): the route through the segments plus the margin. By hand: in the Inspector" },
+];
+const EXTERNAL: Column = { id: "external", label: "External reference", width: 170, min: 130, grow: 2 };
+const ACTIONS: Column = { id: "actions", width: 152 };
 
 /**
  * El pinout editable de un conector, una fila por vía: función, categoría, a
  * dónde va, cable y color. Escribir en una vía vacía crea el cable. Lo usan la
  * pestaña Connectors y la ventana del doble clic en el diagrama.
  */
-export function ConnectorPinout({ project, library, connector: c, report, destinations, gauges, selection, onSelect, setProject, apply, onOpenLibrary }: {
+export function ConnectorPinout({ project, library, connector: c, report, destinations, gauges, selection, onSelect, setProject, apply, onOpenLibrary, fill }: {
   project: ProjectData;
   library: Library;
   connector: ConnectorInstance;
@@ -41,6 +53,8 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
   /** Un cambio del proyecto, o el aviso de por qué no se pudo. */
   apply: (r: ProjectData | string) => void;
   onOpenLibrary: () => void;
+  /** La tabla ocupa el alto que queda en la pantalla (DataTable). */
+  fill?: boolean;
 }) {
   const setCavity = (cavityId: number, patch: Partial<CavityAssignment>) =>
     setProject(patchItem(project, "connector_instances", c.id, { cavities: c.cavities.map((cav) => (cav.id === cavityId ? { ...cav, ...patch } : cav)) }));
@@ -82,22 +96,7 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
           <button onClick={onOpenLibrary}>Open Library</button>
         </div>
       )}
-      <div className="cn-table-box">
-        <table className="cn-pinout">
-          <thead>
-            <tr>
-              <th className="cn-col-pin">Pin</th>
-              <th className="cn-col-function">Function</th>
-              <th className="cn-col-cat">Category</th>
-              <th>Goes to</th>
-              <th className="cn-col-wire">Wire</th>
-              <th className="cn-col-color">Color</th>
-              <th className="cn-col-len">Length</th>
-              {showExternal && <th>External reference</th>}
-              <th className="cn-col-actions"></th>
-            </tr>
-          </thead>
-          <tbody>
+      <DataTable id="pinout" className="cn-pinout" fill={fill} columns={[...COLUMNS, ...(showExternal ? [EXTERNAL] : []), ACTIONS]}>
             {c.cavities.flatMap((cav) => {
               const wires = wiresAtCavity(project, cav.id);
               const pin = devicePin(library, c.device_connector_id, cav.cavity_id);
@@ -119,7 +118,7 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                     </td>
                     <td>
                       <input
-                        className="cn-cell"
+                       
                         value={w?.specific_name ?? ""}
                         placeholder={w ? "" : ["n/c", pin?.function].filter(Boolean).join(" · ")}
                         aria-label={`Pin ${cav.cavity_id} function`}
@@ -130,50 +129,57 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                         }}
                       />
                     </td>
-                    <td className="cn-col-cat">
+                    <td>
                       {w && (
-                        <select className="cn-cell" value={w.signal_type_id ?? ""} onChange={(e) => setWire(w, wireCategoryPatch(library, w, e.currentTarget.value ? Number(e.currentTarget.value) : null))} aria-label="Category">
+                        <select value={w.signal_type_id ?? ""} onChange={(e) => setWire(w, wireCategoryPatch(library, w, e.currentTarget.value ? Number(e.currentTarget.value) : null))} aria-label="Category">
                           <option value="">—</option>
                           {library.signal_types.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
                         </select>
                       )}
                     </td>
                     <td>
-                      <GoesToInput
-                        key={w ? `${w.id}-${endLabel(project, otherEnd(w, cav.id))}` : "new"}
+                      {/* La fila es de la vía: si pasa a mostrar otro cable, lo que quedó escrito del anterior no es suyo. */}
+                      <EndInput
+                        key={w?.id ?? "new"}
+                        project={project}
+                        library={library}
                         choices={choices}
-                        initial={w ? endLabel(project, otherEnd(w, cav.id)).replace(/^—$/, "") : ""}
-                        onCommit={(text) => {
-                          if (!text && !w) return;
-                          const end = text ? parseEnd(project, library, text) : BLANK_END;
-                          if (!end) return apply(`"${text}" isn't a pin, splice, ground or component of this project (if two have that name, pick one from the list).`);
+                        end={w && otherEnd(w, cav.id)}
+                        label={`Pin ${cav.cavity_id} goes to`}
+                        fn={w?.specific_name}
+                        other={cavityEnd(cav.id)}
+                       
+                        onChange={(end) => {
                           const done = connectFromPin(project, library, gauges, cav.id, w?.id ?? null, end);
-                          if (typeof done === "string") return apply(done);
+                          if (typeof done === "string") return done;
                           apply(done.project);
                           if (done.note) apply(done.note);
                           if (done.wireId !== w?.id) onSelect({ kind: "wire", id: done.wireId });
                         }}
+                        onProblem={apply}
                       />
-                      {i === 0 && wires.some((x) => otherEnd(x, cav.id).kind === "splice") && (
-                        <span className="cn-final" title="Where this pin ends, through the splice">→ {terminatesAt(project, library, destinations.get(cav.id))}</span>
+                      {i === 0 && wires.some((x) => otherEnd(x, cav.id).kind === "splice") ? (
+                        <span className="cell-note" title="Where this pin ends, through the splice">→ {terminatesAt(project, library, destinations.get(cav.id))}</span>
+                      ) : (
+                        w && pinFacts(project, library, otherEnd(w, cav.id)) && <span className="cell-note">{pinFacts(project, library, otherEnd(w, cav.id))}</span>
                       )}
                     </td>
-                    <td className="cn-col-wire">
+                    <td>
                       {w && (
-                        <select className="cn-cell" value={w.library_part_id} onChange={(e) => setProject(setWireType(project, w.id, Number(e.currentTarget.value)))} aria-label="Wire type">
+                        <select value={w.library_part_id} onChange={(e) => setProject(setWireType(project, w.id, Number(e.currentTarget.value)))} aria-label="Wire type">
                           {!library.wire_defs.some((d) => d.part_id === w.library_part_id) && <option value={w.library_part_id}>{partLabel(library, w.library_part_id)}</option>}
                           {library.wire_defs.map((d) => <option key={d.part_id} value={d.part_id}>{[d.gauge, d.spec].filter(Boolean).join(" · ") || partLabel(library, d.part_id)}</option>)}
                         </select>
                       )}
                     </td>
-                    <td className="cn-col-color">
-                      {w && <input className="cn-cell" value={w.color ?? ""} onChange={(e) => setWire(w, { color: e.currentTarget.value || null })} placeholder="—" aria-label="Color" />}
+                    <td>
+                      {w && <ColorInput project={project} color={w.color} onChange={(color) => setWire(w, { color })} />}
                     </td>
-                    <td className="cn-col-len">
+                    <td className="num">
                       {w && (cut ? (
                         <>
+                          {cut.manual && <span className="cn-by-hand" title="Set by hand in the Inspector">by hand</span>}
                           {cut.cut_length_mm.toFixed(0)}
-                          <span className={cut.manual ? "cn-len-tag manual" : "cn-len-tag"}>{cut.manual ? "manual" : "auto"}</span>
                         </>
                       ) : (
                         <span className="hint" title="No route yet: set where it goes, or a length by hand in the Inspector">—</span>
@@ -182,11 +188,11 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                     {showExternal && (
                       <td>
                         {i === 0 && (
-                          <input className="cn-cell" value={cav.external_reference ?? ""} onChange={(e) => setCavity(cav.id, { external_reference: e.currentTarget.value || null })} placeholder="what's on the other side" aria-label="External reference" />
+                          <input value={cav.external_reference ?? ""} onChange={(e) => setCavity(cav.id, { external_reference: e.currentTarget.value || null })} placeholder="what's on the other side" aria-label="External reference" />
                         )}
                       </td>
                     )}
-                    <td className="cn-col-actions">
+                    <td className="row-actions">
                       {w && (
                         <>
                           {i === 0 && (
@@ -217,9 +223,7 @@ export function ConnectorPinout({ project, library, connector: c, report, destin
                 );
               });
             })}
-          </tbody>
-        </table>
-      </div>
+      </DataTable>
     </>
   );
 }

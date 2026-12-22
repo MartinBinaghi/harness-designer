@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import type { ConnectorInstance, ProjectData, Selection, WireInstance } from "../model/project";
 import type { CostReport, GaugeFacts, PinDestinations } from "../model/calc";
-import { partLabel, partNameAndNumber, type Library } from "../model/library";
-import { PartSelect } from "../components/PartSelect";
+import { partLabel, partNameAndNumber, type ConnectorChoice, type Library } from "../model/library";
 import { HiddenField } from "../components/HiddenField";
+import { NewConnectorForm } from "../components/NewConnectorForm";
+import { SidePanel } from "../components/SidePanel";
+import { TerminationPartSelect, terminationPart } from "../components/TerminationPartSelect";
+import { useBreakoutNumbers } from "../components/BreakoutNumbers";
 import { TrashIcon } from "../components/icons";
 import {
   BLANK_END,
-  cavitiesFromDef,
+  assignConnector,
   changeConnectorPart,
   duplicateConnector,
   freeConnectorNode,
-  nextId,
   patchItem,
   wiresAtCavity,
 } from "../logic/projectEdit";
@@ -19,6 +21,7 @@ import { ConnectorPartSelect } from "../components/ConnectorPartSelect";
 import { ConnectorPinout } from "../components/ConnectorPinout";
 import { PasteConnectorPinout } from "../components/PasteConnectorPinout";
 import { connectorName } from "../logic/names";
+import { nodeChoices } from "../logic/nodeLabels";
 
 /**
  * Conectores con su pinout: la lista a la izquierda y, del elegido, sus datos y
@@ -48,12 +51,15 @@ export default function Connectors({ project, setProject, library, selection, on
   const [search, setSearch] = useState("");
   const [currentId, setCurrentId] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Cargando uno nuevo: se elige su pieza antes de crearlo.
+  const [adding, setAdding] = useState(false);
 
   // Un conector elegido en el árbol, el diagrama o Checks se abre acá.
   useEffect(() => {
-    if (selection?.kind === "connector") setCurrentId(selection.id);
+    if (selection?.kind !== "connector") return;
+    setCurrentId(selection.id);
+    setAdding(false);
   }, [selection]);
-
 
   if (!project) return <p>Open or load a project first (Topology tab).</p>;
 
@@ -72,36 +78,19 @@ export default function Connectors({ project, setProject, library, selection, on
 
   function pick(c: ConnectorInstance) {
     setCurrentId(c.id);
+    setAdding(false);
     onSelect({ kind: "connector", id: c.id });
   }
 
-  function add() {
+  function add(choice: ConnectorChoice, name: string) {
     if (!project) return;
-    const def = library.connector_defs[0];
-    if (!def) {
-      setNotice("Add at least one connector in Library → Connectors first.");
-      return;
-    }
-    const id = nextId(project.connector_instances.map((c) => c.id));
     const { nodes, nodeId } = freeConnectorNode(project);
-    const created: ConnectorInstance = {
-      id,
-      short_id: `X${id}`,
-      name: "",
-      library_part_id: def.part_id,
-      device_connector_id: null,
-      node_id: nodeId,
-      termination: null,
-      termination_library_part_id: null,
-      backshell_library_part_id: null,
-      status: "pending",
-      is_interconnect: false,
-      mates_with: null,
-      hidden: false,
-      cavities: cavitiesFromDef(project, def.part_id, library),
-    };
-    setProject({ ...project, nodes, connector_instances: [...project.connector_instances, created] });
-    setCurrentId(id);
+    const created = assignConnector({ ...project, nodes }, library, nodeId, choice.partId, name, choice.deviceConnectorId);
+    setProject(created.project);
+    setNotice(null);
+    setAdding(false);
+    setCurrentId(created.connectorId);
+    onSelect({ kind: "connector", id: created.connectorId });
   }
 
   function duplicate(c: ConnectorInstance) {
@@ -111,7 +100,7 @@ export default function Connectors({ project, setProject, library, selection, on
     setProject(result.project);
     setCurrentId(result.id);
     const copy = result.project.connector_instances.find((x) => x.id === result.id)!;
-    setNotice(`${connectorName(copy)} is a copy of ${connectorName(c)}: wires to splices and grounds kept; wires to other connectors' pins left without a destination. Place it in the topology (Node).`);
+    setNotice(`${connectorName(copy)} is a copy of ${connectorName(c)}: wires to splices and grounds kept; wires to other connectors' pins left without a destination. Set where it goes in the harness (Placed at).`);
   }
 
   // Borrar un conector deja sus cables con ese extremo sin destino (siguen en Wires, incompletos).
@@ -131,7 +120,7 @@ export default function Connectors({ project, setProject, library, selection, on
 
   return (
     <div className="cn-layout">
-      <aside className="cn-list">
+      <SidePanel id="connectors" side="left" width={240} min={170} max={480} className="cn-list">
         <div className="cn-list-search">
           <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search connectors" aria-label="Search connectors" />
         </div>
@@ -139,24 +128,34 @@ export default function Connectors({ project, setProject, library, selection, on
           {visible.map((c) => {
             const used = usedCount(c);
             return (
-              <button key={c.id} className={["cn-list-row", c.id === connector?.id && "selected", c.hidden && "hidden-part"].filter(Boolean).join(" ")} onClick={() => pick(c)}>
+              <button key={c.id} className={["cn-list-row", c.id === connector?.id && !adding && "selected", c.hidden && "hidden-part"].filter(Boolean).join(" ")} onClick={() => pick(c)}>
                 <span className="cn-list-name">
                   {c.name.trim() || <span className="hint">(no name)</span>} <span className="cn-id">{c.short_id}</span>
                 </span>
-                <span className={c.status === "pending" && !c.hidden ? "cn-count pending" : "cn-count"} title={c.hidden ? "Hidden: not in this version of the harness" : `${used} of ${c.cavities.length} pins used`}>
-                  {c.hidden ? "hidden" : c.status === "pending" ? "pending" : `${used}/${c.cavities.length}`}
-                </span>
+                <span className="cn-count" title={`${used} of ${c.cavities.length} pins used`}>{used}/{c.cavities.length}</span>
                 <span className="cn-list-part">{partLabel(library, c.library_part_id)}</span>
+                {c.hidden ? (
+                  <span className="cn-state" title="Not in this version of the harness">hidden</span>
+                ) : (
+                  c.status === "pending" && <span className="cn-state pending" title="Pending: set it to Complete when its part and pinout are ready">pending</span>
+                )}
               </button>
             );
           })}
         </div>
         <div className="cn-list-footer">
-          <button className="button-ghost-accent" onClick={add}>+ New connector</button>
+          <button className="button-ghost-accent" onClick={() => setAdding(true)} disabled={adding}>+ New connector</button>
         </div>
-      </aside>
+      </SidePanel>
 
-      {connector ? (
+      {adding ? (
+        <div className="cn-main">
+          <section className="cn-header cn-new">
+            <h3>New connector</h3>
+            <NewConnectorForm library={library} submit="Create connector" onSubmit={add} onCancel={() => setAdding(false)} onOpenLibrary={() => onOpen("Library")} />
+          </section>
+        </div>
+      ) : connector ? (
         <ConnectorEditor
           key={connector.id}
           project={project}
@@ -204,77 +203,79 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
   onOpenLibrary: () => void;
 }) {
   const [pasting, setPasting] = useState(false);
+  const numbers = useBreakoutNumbers();
+  const termination = terminationPart(library, c);
   const def = library.connector_defs.find((d) => d.part_id === c.library_part_id);
   const set = (patch: Partial<ConnectorInstance>) => setProject(patchItem(project, "connector_instances", c.id, patch));
 
   return (
     <div className="cn-main">
       <section className="cn-header">
-        <label className="cn-field cn-field-id">
-          <span className="field-label">ID</span>
-          <input value={c.short_id} onChange={(e) => set({ short_id: e.currentTarget.value })} />
-        </label>
-        <label className="cn-field cn-field-grow">
-          <span className="field-label">Name (label)</span>
-          <input value={c.name} onChange={(e) => set({ name: e.currentTarget.value })} placeholder="e.g. Fuel pump" />
-        </label>
-        <label className="cn-field cn-field-grow">
-          <span className="field-label">Part</span>
-          <ConnectorPartSelect
-            library={library}
-            partId={c.library_part_id}
-            deviceConnectorId={c.device_connector_id}
-            onChange={(choice) => setProject(changeConnectorPart(project, library, c.id, choice.partId, choice.deviceConnectorId))}
-          />
-        </label>
-        <label className="cn-field">
-          <span className="field-label">Node</span>
-          <select value={c.node_id} onChange={(e) => set({ node_id: Number(e.currentTarget.value) })}>
-            {project.nodes.map((n) => <option key={n.id} value={n.id}>node {n.id}</option>)}
-          </select>
-        </label>
-        <label className="cn-field">
-          <span className="field-label">Status</span>
-          <select value={c.status} onChange={(e) => set({ status: e.currentTarget.value as ConnectorInstance["status"] })}>
-            <option value="complete">Complete</option>
-            <option value="pending">Pending</option>
-          </select>
-        </label>
-        <label className="cn-field">
-          <span className="field-label">Termination</span>
-          <select value={c.termination ?? ""} onChange={(e) => set({ termination: e.currentTarget.value || null, termination_library_part_id: null })}>
-            <option value="">—</option>
-            <option value="boot_straight">Straight boot</option>
-            <option value="boot_90">90° boot</option>
-            <option value="adhesive_heatshrink">Adhesive heat-shrink</option>
-            <option value="none">None</option>
-          </select>
-        </label>
-        {(c.termination === "boot_straight" || c.termination === "boot_90") && (
-          <label className="cn-field">
-            <span className="field-label">Boot</span>
-            <PartSelect library={library} defs={library.accessory_defs} value={c.termination_library_part_id} empty="—" onChange={(id) => set({ termination_library_part_id: id })} />
+        <div className="cn-fields">
+          <label className="cn-field cn-span-1">
+            <span className="field-label">ID</span>
+            <input value={c.short_id} onChange={(e) => set({ short_id: e.currentTarget.value })} />
           </label>
-        )}
-        {c.termination === "adhesive_heatshrink" && (
-          <label className="cn-field">
-            <span className="field-label">Covering</span>
-            <PartSelect library={library} defs={library.covering_defs} value={c.termination_library_part_id} empty="—" onChange={(id) => set({ termination_library_part_id: id })} />
+          <label className="cn-field cn-span-3">
+            <span className="field-label">Name (label)</span>
+            <input value={c.name} onChange={(e) => set({ name: e.currentTarget.value })} placeholder="e.g. Fuel pump" />
           </label>
-        )}
-        <div className="cn-field">
-          <span className="field-label">Interconnect</span>
-          <span className="cn-interconnect">
-            <input type="checkbox" checked={c.is_interconnect} onChange={(e) => set({ is_interconnect: e.currentTarget.checked })} aria-label="Interconnect" />
-            {c.is_interconnect && <input value={c.mates_with ?? ""} onChange={(e) => set({ mates_with: e.currentTarget.value || null })} placeholder="mates with…" />}
+          <label className="cn-field cn-span-4">
+            <span className="field-label">Part</span>
+            <ConnectorPartSelect
+              library={library}
+              partId={c.library_part_id}
+              deviceConnectorId={c.device_connector_id}
+              onChange={(choice) => setProject(changeConnectorPart(project, library, c.id, choice.partId, choice.deviceConnectorId))}
+            />
+          </label>
+          <label className="cn-field cn-span-2">
+            <span className="field-label">Placed at</span>
+            <select value={c.node_id} onChange={(e) => set({ node_id: Number(e.currentTarget.value) })}>
+              {nodeChoices(project, numbers).map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+            </select>
+          </label>
+          <label className="cn-field cn-span-2">
+            <span className="field-label">Status</span>
+            <select value={c.status} onChange={(e) => set({ status: e.currentTarget.value as ConnectorInstance["status"] })}>
+              <option value="complete">Complete</option>
+              <option value="pending">Pending</option>
+            </select>
+          </label>
+          <label className={`cn-field ${termination ? "cn-span-2" : "cn-span-4"}`}>
+            <span className="field-label">Termination</span>
+            <select value={c.termination ?? ""} onChange={(e) => set({ termination: e.currentTarget.value || null, termination_library_part_id: null })}>
+              <option value="">—</option>
+              <option value="boot_straight">Straight boot</option>
+              <option value="boot_90">90° boot</option>
+              <option value="adhesive_heatshrink">Adhesive heat-shrink</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          {termination && (
+            <label className="cn-field cn-span-2">
+              <span className="field-label">{termination.label}</span>
+              <TerminationPartSelect library={library} connector={c} onChange={(id) => set({ termination_library_part_id: id })} />
+            </label>
+          )}
+        </div>
+        <div className="cn-header-foot">
+          <label className="check-field" title="It mates with a connector of another harness">
+            <input type="checkbox" checked={c.is_interconnect} onChange={(e) => set({ is_interconnect: e.currentTarget.checked })} />
+            Interconnect
+          </label>
+          {c.is_interconnect && (
+            <input className="cn-mates" value={c.mates_with ?? ""} onChange={(e) => set({ mates_with: e.currentTarget.value || null })} placeholder="mates with: other harness / connector" aria-label="Mates with" />
+          )}
+          <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} />
+          <span className="cn-header-actions">
+            <button onClick={() => setPasting(!pasting)} aria-pressed={pasting} title="Paste this connector's pinout from an Excel or PDF table">Paste pinout…</button>
+            <button onClick={onDuplicate} title="New connector with the same part and pinout">Duplicate</button>
+            <button className="icon-button" onClick={onDelete} title="Delete connector" aria-label="Delete connector">
+              <TrashIcon />
+            </button>
           </span>
         </div>
-        <HiddenField hidden={c.hidden} kind="connector" isMain={c.id === project.project.main_connector_instance_id} onChange={(hidden) => set({ hidden })} />
-        <button className="cn-duplicate" onClick={() => setPasting(!pasting)} aria-pressed={pasting} title="Paste this connector's pinout from an Excel or PDF table">Paste pinout…</button>
-        <button className="cn-header-button" onClick={onDuplicate} title="New connector with the same part and pinout">Duplicate</button>
-        <button className="icon-button cn-delete" onClick={onDelete} title="Delete connector" aria-label="Delete connector">
-          <TrashIcon />
-        </button>
       </section>
 
       {notice && <p className="diagram-notice">{notice}</p>}
@@ -306,6 +307,7 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
         setProject={setProject}
         apply={apply}
         onOpenLibrary={onOpenLibrary}
+        fill
       />
       <p className="hint cn-footnote">
         {def?.without_contacts ? (
@@ -315,9 +317,7 @@ function ConnectorEditor({ project, library, connector: c, report, destinations,
             Contact {def?.contact_part_id != null ? partLabel(library, def.contact_part_id) : "not set"} and seal plug{" "}
             {def?.seal_plug_part_id != null ? partLabel(library, def.seal_plug_part_id) : "not set"} from the part in the Library
           </>
-        )}{" "}
-        · Length = route through the
-        segments + margin; click a row to see the route or set a length by hand (Inspector).
+        )}
       </p>
     </div>
   );

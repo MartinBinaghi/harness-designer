@@ -8,6 +8,7 @@ import { infoFor } from "../../logic/nodeLabels";
 import { componentName, connectorName, spliceName } from "../../logic/names";
 import { insulationColor, matesWith } from "../../logic/sheets";
 import { isBlock } from "../../logic/diagramLayout";
+import { breakoutNumbers } from "../../logic/breakouts";
 import type { RootedTree, ScaledNode } from "../../logic/diagramScale";
 
 /** Qué muestra cada nodo y cada segmento del diagrama, armado desde el proyecto (sin React). */
@@ -76,6 +77,8 @@ export interface HarnessNodeData extends Record<string, unknown> {
   /** Terminación del breakout y splices/componentes ubicados en el nodo. */
   notes: string[];
   distanceLabel: string | null;
+  /** El número del breakout, el mismo de las hojas (logic/breakouts.ts). */
+  number: number | null;
   selected: boolean;
   issue: Issue | null;
   /** A escala: hacia dónde sale, en cada punta, el tramo que llega a este nodo. */
@@ -212,6 +215,7 @@ export function nodeData(project: ProjectData, library: Library, n: Node, tree: 
   const distance = distances?.[String(n.id)];
   const silhouette = silhouetteAt(project, library, n.id);
   const base = {
+    number: breakoutNumbers(project).get(n.id) ?? null,
     silhouette,
     silhouettePxPerMm: silhouette ? silhouetteScale(silhouette, view.scale) : 0,
     facing: String(facingOf(tree, n.id) ?? ""),

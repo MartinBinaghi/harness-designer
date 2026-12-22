@@ -18,19 +18,14 @@ export function HiddenField({ hidden, kind, isMain = false, onChange, bare }: {
   /** El conector principal no se oculta. */
   isMain?: boolean;
   onChange: (hidden: boolean) => void;
-  /** Sin su propio rótulo (el Inspector y las tablas lo ponen en su columna). */
+  /** Solo la casilla: en una tabla, el título de la columna ya dice qué es. */
   bare?: boolean;
 }) {
-  const box = (
-    <label className="inspector-check" title={isMain ? "The main connector can't be hidden" : TITLES[kind]} onClick={(e) => e.stopPropagation()}>
-      <input type="checkbox" checked={hidden && !isMain} disabled={isMain} onChange={(e) => onChange(e.currentTarget.checked)} /> not in this version
-    </label>
-  );
-  if (bare) return box;
+  const title = isMain ? "The main connector can't be hidden" : TITLES[kind];
   return (
-    <div className="cn-field">
-      <span className="field-label">Hidden</span>
-      {box}
-    </div>
+    <label className="check-field" title={title} onClick={(e) => e.stopPropagation()}>
+      <input type="checkbox" checked={hidden && !isMain} disabled={isMain} aria-label={bare ? "Hidden: not in this version" : undefined} onChange={(e) => onChange(e.currentTarget.checked)} />
+      {!bare && "Not in this version"}
+    </label>
   );
 }

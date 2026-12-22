@@ -10,7 +10,8 @@
 import type { GaugeFacts } from "../model/calc";
 import type { ConnectorInstance, ProjectData, WireEnd } from "../model/project";
 import type { Library } from "../model/library";
-import { addWireAtCavity, connectFromPin, parseEnd, patchItem, setWireType, wireCategoryPatch, wiresAtCavity } from "./projectEdit.ts";
+import { addWireAtCavity, connectFromPin, patchItem, setWireType, wireCategoryPatch, wiresAtCavity } from "./projectEdit.ts";
+import { parseEnd } from "./goesTo.ts";
 import { matchCavity } from "./devicePins.ts";
 
 export type PinoutRole = "cavity" | "function" | "category" | "goesTo" | "wireType" | "color" | "ignore";

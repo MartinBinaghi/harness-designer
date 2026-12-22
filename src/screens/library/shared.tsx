@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import type { Column } from "../../components/DataTable";
 import { NumberInput } from "../../components/NumberInput";
 import type { PartListKey, PartNaming } from "../../logic/libraryEdit";
 import { partName, partNumberBeside, type Library, type Part } from "../../model/library";
@@ -101,15 +102,22 @@ export function PartNameField({ part, onPart }: { part: Part; onPart: (patch: Pa
 /** Para el renglón elegido de una lista: que quede a la vista (una parte nueva va al final). */
 export const scrollIntoList = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
-/** Columnas de toda parte: nombre, número de parte, fabricante y precio. */
+/** Columnas de toda parte: nombre, número de parte, fabricante y precio (sus celdas, `PartFields`). */
+export const PART_COLUMNS: Column[] = [
+  { id: "name", label: "Name", width: 180, min: 120, grow: 3 },
+  { id: "number", label: "Part number", width: 160, min: 110, grow: 2 },
+  { id: "manufacturer", label: "Manufacturer", width: 140, min: 90, grow: 1 },
+  { id: "price", label: "Price", width: 84, numeric: true, title: "USD, per unit or per meter" },
+];
+
 export function PartFields({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
   return (
     <>
-      <td><input id={`lib-part-${part.id}`} className="lib-cell-name" value={part.name ?? ""} onChange={(e) => onChange({ name: e.currentTarget.value || null })} placeholder={partName(part)} title={part.name ?? undefined} aria-label="Name" /></td>
-      <td><input value={part.part_number} onChange={(e) => onChange({ part_number: e.currentTarget.value })} placeholder="part number" aria-label="Part number" /></td>
-      <td><input value={part.manufacturer ?? ""} onChange={(e) => onChange({ manufacturer: e.currentTarget.value || null })} placeholder="manufacturer" /></td>
-      <td>
-        <NumberInput nullable value={part.price_usd} placeholder="USD" onCommit={(v) => onChange({ price_usd: v })} />
+      <td><input id={`lib-part-${part.id}`} className="lib-cell-name" value={part.name ?? ""} onChange={(e) => onChange({ name: e.currentTarget.value || null })} placeholder={partName(part)} aria-label="Name" /></td>
+      <td><input value={part.part_number} onChange={(e) => onChange({ part_number: e.currentTarget.value })} placeholder="—" aria-label="Part number" /></td>
+      <td><input value={part.manufacturer ?? ""} onChange={(e) => onChange({ manufacturer: e.currentTarget.value || null })} placeholder="—" aria-label="Manufacturer" /></td>
+      <td className="num">
+        <NumberInput nullable value={part.price_usd} placeholder="—" onCommit={(v) => onChange({ price_usd: v })} />
       </td>
     </>
   );

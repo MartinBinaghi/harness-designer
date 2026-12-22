@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { usedCavities } from "../../logic/projectEdit";
 import { connectorName } from "../../logic/names";
 import { CloseIcon } from "../../components/icons";
-import { ConnectorPartSelect } from "../../components/ConnectorPartSelect";
 import { ConnectorPinout } from "../../components/ConnectorPinout";
 import { ConnectorViews } from "../../components/ConnectorViews";
+import { NewConnectorForm } from "../../components/NewConnectorForm";
 import type { ProjectData, Selection } from "../../model/project";
-import { partNameAndNumber, type ConnectorChoice, type Library } from "../../model/library";
+import { partNameAndNumber, type Library } from "../../model/library";
 import type { CostReport, GaugeFacts, PinDestinations } from "../../model/calc";
 
 /**
@@ -37,8 +37,6 @@ export function NodeDialog({ project, setProject, library, report, destinations,
   // Solo cierra un clic que empieza y termina afuera: seleccionar texto
   // arrastrando hasta el borde de la ventana no la cierra.
   const pressedOutside = useRef(false);
-  const [choice, setChoice] = useState<ConnectorChoice | null>(null);
-  const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
   const connector = project.connector_instances.find((c) => c.node_id === nodeId);
@@ -85,35 +83,7 @@ export function NodeDialog({ project, setProject, library, report, destinations,
       </>
     );
   } else if (node.kind === "connector_end") {
-    body = (
-      <form
-        className="dg-dialog-form"
-        data-draft
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (choice) onAssign(choice.partId, name.trim(), choice.deviceConnectorId);
-        }}
-      >
-        <label>
-          Part
-          <ConnectorPartSelect
-            library={library}
-            partId={choice?.partId ?? null}
-            deviceConnectorId={choice?.deviceConnectorId ?? null}
-            placeholder="choose…"
-            onChange={setChoice}
-          />
-        </label>
-        <p className="hint">
-          Not in the list? <button type="button" className="link-button" onClick={() => goTo("Library")}>Add it in Library</button>
-        </p>
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="e.g. Oil Temp" />
-        </label>
-        <button type="submit" className="button-primary" disabled={!choice}>Assign connector</button>
-      </form>
-    );
+    body = <NewConnectorForm library={library} submit="Assign connector" onSubmit={(choice, name) => onAssign(choice.partId, name, choice.deviceConnectorId)} onOpenLibrary={() => goTo("Library")} />;
   } else {
     body =
       node.kind === "ground_point" ? (

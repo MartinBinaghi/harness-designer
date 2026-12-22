@@ -13,7 +13,7 @@
 import { partNameAndNumber, type Library } from "../model/library.ts";
 import type { ProjectData, WireEnd, WireInstance } from "../model/project";
 import { endLabel } from "./projectEdit.ts";
-import { nodeName, wireFunction, wireType } from "./sheets.ts";
+import { wireFunction, wireType } from "./sheets.ts";
 import { NODE_TERMINATION_LABELS } from "./nodeLabels.ts";
 import { componentName, connectorName, groundName, spliceName } from "./names.ts";
 
@@ -27,7 +27,7 @@ export interface FieldChange {
 
 export interface ItemChange {
   kind: ChangeKind;
-  /** "X3 · MOTOR", "W012 · 12V+ Coils", "S4 · X1 ↔ Breakout 7". */
+  /** "X3 · MOTOR", "W012 · 12V+ Coils", "S4 · X1 ↔ node 7". */
   label: string;
   /** Solo en los que cambiaron. */
   changes: FieldChange[];
@@ -77,6 +77,20 @@ function matchBy<T>(before: T[], after: T[], key: (item: T) => string, label: (i
 }
 
 const named = (shortId: string, name: string | null | undefined) => (name ? `${shortId} · ${name}` : shortId);
+
+/**
+ * Un nodo por su conector o masa o, si no, por su ID: el número de un breakout
+ * (`breakoutNumbers`) cambia al agregar una rama, y todo lo que está en los demás
+ * aparecería como cambiado.
+ */
+function nodeName(project: ProjectData, nodeId: number): string {
+  const connector = project.connector_instances.find((c) => c.node_id === nodeId);
+  if (connector) return connectorName(connector);
+  const ground = project.ground_points.find((g) => g.node_id === nodeId);
+  if (ground) return groundName(ground);
+  const splice = project.splice_instances.find((s) => s.node_id === nodeId);
+  return splice ? spliceName(splice) : `node ${nodeId}`;
+}
 
 /** Dónde está un splice o componente: en un nodo, o sobre un tramo a X mm de una punta. */
 function placeOf(project: ProjectData, item: { node_id: number | null; segment_id: number | null; offset_from_end_mm: number | null; offset_from_node_id: number | null }): string {
@@ -279,7 +293,7 @@ export function compareProjects(before: ProjectData, after: ProjectData, library
     before.nodes.filter((n) => n.kind === "breakout"),
     after.nodes.filter((n) => n.kind === "breakout"),
     (n) => String(n.id),
-    (n) => `Breakout ${n.id}`,
+    (n) => `Breakout (node ${n.id})`,
     (x, y) =>
       fields([
         ["Termination", breakoutTermination(x), breakoutTermination(y)],

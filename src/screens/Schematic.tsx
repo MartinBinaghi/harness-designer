@@ -28,6 +28,7 @@ import { colorWord, insulationTones, swatchBackground } from "../logic/sheets";
 import type { ProjectData, SchematicPlace, Selection, WireEnd } from "../model/project";
 import { asBuilt } from "../logic/hidden";
 import type { Library } from "../model/library";
+import { FitOnOpen } from "../components/diagram/FitOnOpen";
 
 /**
  * Vista esquemática pin a pin (plan 10.3): se genera sola desde los datos —
@@ -401,11 +402,11 @@ export default function Schematic({ project, setProject, library, selection, onS
             connectionMode={ConnectionMode.Loose}
             elementsSelectable={false}
             zoomOnDoubleClick={false}
-            fitView
             onInit={setFlow}
             proOptions={{ hideAttribution: true }}
             minZoom={0.1}
           >
+            <FitOnOpen options={{ maxZoom: 1 }} />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
             <Controls showInteractive={false} />
             {legend.length > 0 && (

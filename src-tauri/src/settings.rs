@@ -1,12 +1,13 @@
 //! Lo que la app recuerda entre sesiones, en `settings.json` dentro de la
 //! carpeta de configuración del usuario (en Windows,
 //! `%APPDATA%\com.martinbinaghi.arneses`): qué biblioteca abrir y los últimos
-//! arneses abiertos (el primero se abre solo al iniciar).
+//! arneses abiertos (el primero se abre solo al iniciar), y cómo se dejó la ventana.
 //!
 //! La biblioteca de la primera vez es una copia de la que viene con el
 //! instalador (`resources/default-library.db`, la del taller), en Documentos:
 //! así se puede editar sin tocar la instalación (ver `default_library_path`).
 
+use crate::window_size::WindowSize;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::path::BaseDirectory;
@@ -18,6 +19,9 @@ pub struct Settings {
     /// Los últimos arneses abiertos o guardados, el más reciente primero.
     #[serde(default)]
     pub recent_projects: Vec<String>,
+    /// Cómo se dejó la ventana.
+    #[serde(default)]
+    pub window: Option<WindowSize>,
 }
 
 /// Cuántos arneses recientes se recuerdan.

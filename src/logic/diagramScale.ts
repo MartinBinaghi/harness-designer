@@ -148,7 +148,7 @@ function strut(shape: ScaleShape, base: Map<number, XY>, id: number, parentId: n
   const beyond = size && dot(exit, axis) < 0 ? (axis.x !== 0 ? size.w : size.h) + LEAD : 0;
   /** El "estirado" mínimo con el que llega a su fila sin pisar al anterior. */
   const clear = 1 + Math.max(0, beyond - row * MIN_ADVANCE);
-  return { entry, exit, clear, gapAt, lengthAt: (t: number) => curveLength(curve(gapAt(t))), center: (g: XY, parentCenter: XY): XY => plus(plus(parentCenter, minus(a.at, there)), plus(g, minus(here, b.at))) };
+  return { entry, exit, clear, gapAt, asDrawn: () => curveLength(curve(gap)), lengthAt: (t: number) => curveLength(curve(gapAt(t))), center: (g: XY, parentCenter: XY): XY => plus(plus(parentCenter, minus(a.at, there)), plus(g, minus(here, b.at))) };
 }
 
 /** Dónde queda el nodo para que la curva de su tramo mida `length`. */
@@ -161,6 +161,17 @@ function stretched(s: ReturnType<typeof strut>, length: number, parentCenter: XY
     else high = middle;
   }
   return s.center(s.gapAt((low + high) / 2), parentCenter);
+}
+
+/**
+ * El largo (mm) con el que un nodo queda donde está en `base`, a la escala
+ * `pxPerMm`: el de un tramo que se dibuja a mano. Redondeado, que es a ojo.
+ */
+export function lengthAsDrawn(shape: ScaleShape, base: Map<number, XY>, id: number, pxPerMm: number): number {
+  const parent = shape.tree.parent.get(id);
+  if (!parent) return 0;
+  const px = strut(shape, base, id, parent.id, trunkAxis(shape, base, parent.id), pxPerMm).asDrawn();
+  return Math.max(20, Math.round(px / pxPerMm / 10) * 10);
 }
 
 const MAX_SCALE = 3;

@@ -3,9 +3,11 @@ import type { ProjectData, Selection, WireInstance } from "../model/project";
 import type { ElectricalReport, WireElectrical } from "../model/calc";
 import { partLabel, type Library } from "../model/library";
 import { TrashIcon } from "../components/icons";
-import { swatchBackground } from "../logic/sheets";
-import { BLANK_END, deleteWire, endChoices, endLabel, newWire, parseEnd, setWireType, wireCategoryPatch } from "../logic/projectEdit";
-import { GoesToInput } from "../components/GoesToInput";
+import { deleteWire, endLabel, newWire, setWireEnd, setWireType, wireCategoryPatch } from "../logic/projectEdit";
+import { endChoices } from "../logic/goesTo";
+import { ColorInput } from "../components/ColorInput";
+import { DataTable, type Column } from "../components/DataTable";
+import { EndInput } from "../components/EndInput";
 import { NumberInput } from "../components/NumberInput";
 import { formatVolts } from "../logic/electrical";
 import { connectorName, endId, spliceName } from "../logic/names";
@@ -17,9 +19,21 @@ function cavityConnectorShortId(project: ProjectData, cavityAssignmentId: number
   return connector?.short_id ?? null;
 }
 
-function ColorSwatch({ color }: { color: string | null }) {
-  return <span className="swatch" style={{ background: swatchBackground(color) }} title={color ?? "no color set"} />;
-}
+const columns = (dropLimitV: number, withCables: boolean): Column[] => [
+  { id: "id", label: "ID", width: 70 },
+  { id: "name", label: "Name", width: 150, min: 110, grow: 3 },
+  { id: "from", label: "From", width: 160, min: 125, grow: 3 },
+  { id: "to", label: "To", width: 160, min: 125, grow: 3 },
+  { id: "type", label: "Type", width: 150, min: 120, grow: 1 },
+  // Solo si hay alguno: es raro, y vacía ocupaba el lugar de las demás.
+  ...(withCables ? [{ id: "cable", label: "Cable", width: 64, title: "The bought multi-conductor cable it is a conductor of (chosen in the Inspector)" }] : []),
+  { id: "color", label: "Color", width: 108, min: 90, grow: 1 },
+  { id: "category", label: "Category", width: 88 },
+  { id: "load", label: "Load A", width: 70, numeric: true, title: "What the load it feeds draws (A), for the voltage drop. Empty on the wire feeding a splice: what goes out of it (the pin it comes from is marked as the source, in the Inspector)." },
+  { id: "protection", label: "Prot. A", width: 72, numeric: true, title: "Protection: limit of what feeds it, a PDM channel or a fuse (A). The wire and its contacts must take it. Empty: the one of its circuit." },
+  { id: "drop", label: "Drop", width: 72, numeric: true, title: `Voltage drop from the source of the circuit to this wire's end (limit ${dropLimitV.toFixed(2)} V, set in the harness data)` },
+  { id: "actions", width: 44 },
+];
 
 interface Props {
   project: ProjectData | null;
@@ -118,38 +132,44 @@ export default function Wires({ project, setProject, library, selection, onSelec
     return true;
   });
 
-  // Extremos por texto con autocompletado (X1:12, SP3, G1, PDM OUT11), una sola
-  // lista de destinos para toda la tabla: un desplegable con todas las vías en
+  // Una sola lista de destinos para toda la tabla: un desplegable con todas las vías en
   // cada fila hacía lenta la pestaña (miles de opciones con un conector de 61 vías).
   const choices = endChoices(project, library);
+  const withCables = project.cable_instances.length > 0;
   function endInput(wire: WireInstance, side: "end_a" | "end_b") {
-    const label = endLabel(project!, wire[side]).replace(/^—$/, "");
     return (
-      <GoesToInput
-        key={`${wire.id}-${side}-${label}`}
+      <EndInput
+        project={project!}
+        library={library}
         choices={choices}
-        initial={label}
-        onCommit={(text) => {
-          const end = text ? parseEnd(project!, library, text) : BLANK_END;
-          if (!end) return setNotice(`"${text}" isn't a pin, splice, ground or component of this project (if two have that name, pick one from the list).`);
-          setNotice("");
-          update(wire.id, { [side]: end });
+        end={wire[side]}
+        label={`${wire.short_id} ${side === "end_a" ? "from" : "to"}`}
+        fn={wire.specific_name}
+        other={side === "end_a" ? wire.end_b : wire.end_a}
+        onChange={(end) => {
+          const done = setWireEnd(project!, library, wire, side, end);
+          if (typeof done === "string") return done;
+          setProject(done.project);
+          setNotice(done.note ?? "");
+          if (done.wireId !== wire.id) onSelect({ kind: "wire", id: done.wireId });
         }}
+        onProblem={setNotice}
       />
     );
   }
 
   return (
-    <>
+    <div className="fill-screen">
       <div className="toolbar">
-        <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search id, name, color, endpoint…" style={{ width: "16em" }} />
-        <select value={connectorFilter} onChange={(e) => setConnectorFilter(e.currentTarget.value)}>
+        <button className="button-ghost-accent" onClick={add}>+ New wire</button>
+        <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search name, color, end, ID…" aria-label="Search wires" style={{ width: "18em" }} />
+        <select aria-label="Only wires of this connector" value={connectorFilter} onChange={(e) => setConnectorFilter(e.currentTarget.value)}>
           <option value="">All connectors</option>
           {[...project.connector_instances]
             .sort((a, b) => connectorName(a).localeCompare(connectorName(b), undefined, { numeric: true }))
             .map((c) => <option key={c.id} value={c.short_id}>{connectorName(c)}</option>)}
         </select>
-        <select value={gaugeFilter} onChange={(e) => setGaugeFilter(e.currentTarget.value)}>
+        <select aria-label="Only this gauge" value={gaugeFilter} onChange={(e) => setGaugeFilter(e.currentTarget.value)}>
           <option value="">All gauges</option>
           {gauges.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
@@ -157,17 +177,7 @@ export default function Wires({ project, setProject, library, selection, onSelec
       </div>
       {notice && <p className="diagram-notice">{notice}</p>}
 
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th><th className="wires-col-type">Type</th><th>Cable</th><th>Color</th><th>Category</th><th className="wires-col-name">Name</th><th className="wires-col-end">From</th><th className="wires-col-end">To</th>
-            <th title="What the load it feeds draws (A), for the voltage drop. Empty on the wire feeding a splice: what goes out of it (the pin it comes from is marked as the source, in the Inspector).">Load A</th>
-            <th title="Limit of the protection feeding it: PDM channel or fuse (A). The wire and its contacts must take it. Empty: the one of its circuit.">Protection A</th>
-            <th title={`Voltage drop from the source of the circuit to this wire's end (limit ${limit.toFixed(2)} V, set in the harness data)`}>Drop</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
+      <DataTable id="wires" fill columns={columns(limit, withCables)}>
           {visibleWires.map((wire) => (
             <tr
               key={wire.id}
@@ -175,48 +185,41 @@ export default function Wires({ project, setProject, library, selection, onSelec
               title={hiddenWires.has(wire.id) ? "Not in this version of the harness (hidden connector): not cut nor bought" : undefined}
               onClick={() => onSelect({ kind: "wire", id: wire.id })}
             >
-              <td><input value={wire.short_id} onChange={(e) => update(wire.id, { short_id: e.currentTarget.value })} style={{ width: "5em" }} /></td>
+              <td className="mono"><input value={wire.short_id} aria-label="ID" onChange={(e) => update(wire.id, { short_id: e.currentTarget.value })} /></td>
+              <td><input value={wire.specific_name ?? ""} aria-label={`${wire.short_id} name`} onChange={(e) => update(wire.id, { specific_name: e.currentTarget.value || null })} /></td>
+              <td>{endInput(wire, "end_a")}</td>
+              <td>{endInput(wire, "end_b")}</td>
               <td>
-                <select value={wire.library_part_id} onChange={(e) => setProject(setWireType(project, wire.id, Number(e.currentTarget.value)))}>
+                <select value={wire.library_part_id} aria-label={`${wire.short_id} type`} onChange={(e) => setProject(setWireType(project, wire.id, Number(e.currentTarget.value)))}>
+                  {!library.wire_defs.some((d) => d.part_id === wire.library_part_id) && <option value={wire.library_part_id}>{partLabel(library, wire.library_part_id)}</option>}
                   {library.wire_defs.map((wd) => <option key={wd.part_id} value={wd.part_id}>{partLabel(library, wd.part_id)}</option>)}
                 </select>
               </td>
-              {/* Cable comprado del que es conductor (se elige en el Inspector). */}
-              <td>{project.cable_instances.find((c) => c.id === wire.cable_instance_id)?.short_id ?? ""}</td>
+              {withCables && <td className="mono">{project.cable_instances.find((c) => c.id === wire.cable_instance_id)?.short_id ?? ""}</td>}
+              <td><ColorInput project={project} color={wire.color} onChange={(color) => update(wire.id, { color })} /></td>
               <td>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                  <ColorSwatch color={wire.color} />
-                  <input value={wire.color ?? ""} onChange={(e) => update(wire.id, { color: e.currentTarget.value || null })} style={{ width: "5em" }} />
-                </span>
-              </td>
-              <td>
-                <select value={wire.signal_type_id ?? ""} onChange={(e) => update(wire.id, wireCategoryPatch(library, wire, e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
+                <select value={wire.signal_type_id ?? ""} aria-label={`${wire.short_id} category`} onChange={(e) => update(wire.id, wireCategoryPatch(library, wire, e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
                   <option value="">—</option>
                   {library.signal_types.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
                 </select>
               </td>
-              <td><input value={wire.specific_name ?? ""} onChange={(e) => update(wire.id, { specific_name: e.currentTarget.value || null })} /></td>
-              <td>{endInput(wire, "end_a")}</td>
-              <td>{endInput(wire, "end_b")}</td>
-              <td>
-                <NumberInput nullable width="5em" value={wire.load_current_a} {...loadHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
+              <td className="num">
+                <NumberInput nullable value={wire.load_current_a} {...loadHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
               </td>
-              <td>
-                <NumberInput nullable width="5em" value={wire.protection_current_a} positive {...protectionHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
+              <td className="num">
+                <NumberInput nullable value={wire.protection_current_a} positive {...protectionHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
               </td>
-              <td className={(electricalOf.get(wire.id)?.circuit_drop_v ?? 0) > limit ? "over-limit" : undefined}>
+              <td className={(electricalOf.get(wire.id)?.circuit_drop_v ?? 0) > limit ? "num over-limit" : "num"}>
                 {formatVolts(electricalOf.get(wire.id)?.circuit_drop_v ?? null)}
               </td>
-              <td>
+              <td className="row-actions">
                 <button className="icon-button" onClick={() => remove(wire.id)} title="Delete wire" aria-label="Delete wire">
                   <TrashIcon />
                 </button>
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-      <button className="button-ghost-accent" onClick={add} style={{ marginTop: "0.75rem" }}>+ New</button>
-    </>
+      </DataTable>
+    </div>
   );
 }

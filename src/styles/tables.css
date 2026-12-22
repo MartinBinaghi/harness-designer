@@ -1,0 +1,263 @@
+/* Las tablas que se acomodan (components/DataTable): Wires, el pinout, Topology,
+   Splices, Costs y la biblioteca se ven y se manejan igual. */
+
+.dt-box {
+  min-width: 0;
+}
+
+/* La única tabla de su pantalla: ocupa el alto que queda y se desplaza adentro,
+   con lo de arriba (buscador, ficha del conector) siempre a la vista. */
+.dt-fill {
+  flex: 1 1 0;
+  min-height: 220px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+/* La pantalla con una de esas tablas (también Connectors, en .cn-main). */
+.fill-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 380px;
+}
+
+.screen:has(> .fill-screen, > .cn-layout) {
+  padding-bottom: 1rem;
+}
+
+table.dt {
+  table-layout: fixed;
+  /* Con los bordes unidos, los del título fijo se irían con las filas. */
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0 0 0.5rem;
+  /* Afuera del ancho de la tabla, que es la suma de sus columnas. */
+  border: 0;
+  box-shadow: 0 0 0 1px var(--border);
+  font-family: var(--font-ui);
+}
+
+.dt-fill table.dt {
+  margin: 0;
+  box-shadow: none;
+}
+
+.dt th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 0.5rem;
+}
+
+.dt-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt td {
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt-box:not(.dt-fill) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.dt td input:not([type="checkbox"]),
+.dt td select {
+  box-sizing: border-box;
+  height: 28px;
+  padding-block: 0;
+  text-overflow: ellipsis;
+}
+
+.dt td input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  vertical-align: middle;
+}
+
+.dt .mono,
+.dt .mono input {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+/* Números: a la derecha, para comparar columnas de un vistazo. */
+.dt .num,
+.dt .num input {
+  text-align: right;
+}
+
+.dt td.num,
+.dt td.num input {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.dt input[type="number"] {
+  min-width: 0;
+}
+
+/* Un renglón más chico debajo del valor (a dónde termina un pin que pasa por un splice). */
+.cell-note {
+  display: block;
+  margin-top: -0.25rem;
+  padding-bottom: 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: var(--text-muted);
+}
+
+/* Las acciones de cada fila se ven tenues hasta pasar por ella: repetidas en
+   todas, tapaban los datos. */
+.dt td.row-actions {
+  padding: 0 0.4rem;
+  text-align: right;
+  text-overflow: clip;
+}
+
+.row-actions > * {
+  vertical-align: middle;
+  opacity: 0.4;
+}
+
+.dt tr:hover .row-actions > *,
+.dt tr:focus-within .row-actions > *,
+.dt .selected-row .row-actions > * {
+  opacity: 1;
+}
+
+.row-actions .link-button {
+  margin-right: 0.7rem;
+}
+
+.row-actions .icon-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.row-actions .icon-button:hover {
+  color: var(--error);
+}
+
+/* El borde que se arrastra: de una columna o de un panel. */
+.resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 1px;
+}
+
+.resize-handle:hover::after,
+.resize-handle:active::after {
+  background: var(--accent);
+}
+
+.dt-handle {
+  right: 0;
+}
+
+.dt-handle::after {
+  inset: 0 0 0 6px;
+}
+
+.dt-reset {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+/* La muestra del color y su texto. */
+.color-input {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.color-input input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.color-input .swatch,
+.suggest-label .swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+/* Paneles al costado (components/SidePanel). */
+.side-panel {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-panel-handle {
+  z-index: 4;
+}
+
+.side-panel-left > .side-panel-handle {
+  right: -4px;
+}
+
+.side-panel-right > .side-panel-handle {
+  left: -4px;
+}
+
+/* Costs: el total, a la vista antes de la lista de materiales. */
+.cost-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.25rem;
+  margin: 0 0 1rem;
+}
+
+.cost-summary dt {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.cost-summary dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-total dd {
+  font-weight: 700;
+}

@@ -4,6 +4,13 @@ import { TrashIcon } from "../../components/icons";
 import { nextId } from "../../logic/projectEdit";
 import { searchParts } from "../../logic/partSearch";
 import { FilterBar } from "./shared";
+import { DataTable, type Column } from "../../components/DataTable";
+
+const COLUMNS: Column[] = [
+  { id: "category", label: "Category", width: 220 },
+  { id: "color", label: "Default color", width: 220 },
+  { id: "actions", width: 44 },
+];
 
 export function SignalTypesTab({ library, setLibrary }: { library: Library; setLibrary: (l: Library) => void }) {
   const [search, setSearch] = useState("");
@@ -32,24 +39,19 @@ export function SignalTypesTab({ library, setLibrary }: { library: Library; setL
         suggested color from here based on what it carries.
       </p>
       <FilterBar add={<button className="button-primary" onClick={add}>+ New category</button>} search={search} setSearch={setSearch} placeholder="Search category, color…" count={visible.length} total={library.signal_types.length} />
-      <table>
-        <thead>
-          <tr><th>Category</th><th>Default color</th><th></th></tr>
-        </thead>
-        <tbody>
+      <DataTable id="library-categories" columns={COLUMNS}>
           {visible.map((st) => (
             <tr key={st.id}>
               <td><input id={`signal-type-${st.id}`} value={st.name} onChange={(e) => update(st.id, { name: e.currentTarget.value })} placeholder="e.g. 5V, GND, CAN" /></td>
               <td><input value={st.default_color} onChange={(e) => update(st.id, { default_color: e.currentTarget.value })} placeholder="e.g. violet" /></td>
-              <td>
+              <td className="row-actions">
                 <button className="icon-button" onClick={() => remove(st.id)} title="Delete" aria-label="Delete color">
                   <TrashIcon />
                 </button>
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
+      </DataTable>
     </section>
   );
 }

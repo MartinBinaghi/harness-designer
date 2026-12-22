@@ -418,6 +418,13 @@ path.cs-metal {
   background: var(--accent);
 }
 
+/* El número con el que se lo busca en las hojas. */
+.dg-point-number {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
 .dg-point-labels {
   position: absolute;
   top: 18px;
@@ -719,24 +726,6 @@ path.cs-metal {
     flex: none;
     align-self: center;
   }
-}
-
-.dg-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  font-size: 0.88rem;
-}
-
-.dg-dialog-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--text-muted);
-}
-
-.dg-dialog-form .hint {
-  margin: -0.4rem 0 0;
 }
 
 /* Diagrama vacío: cómo empezar. */

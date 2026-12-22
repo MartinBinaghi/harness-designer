@@ -18,7 +18,7 @@ Registro del estado del proyecto y de las decisiones tomadas. El diseño vigente
 
 **Lo que trae la 0.1.9:** manual, carga eléctrica (ver la decisión del 2026-11-16), nombres en vez de IDs y avisos aceptados; notas en `docs/releases/v0.1.9.md`. Cambia los formatos: **proyecto 10 y biblioteca 5** (el 8, la fuente por vía, del 2026-11-18; el 9 y el 5, la capacidad según el mazo, del 2026-11-19; el 10, los avisos aceptados, del 2026-11-26); la 0.1.8 ya no abre lo que se abra con la versión nueva (quedan los `.v6.bak` / `.v3.bak`). Después de actualizar, en los circuitos con splices y consumo cargado hay que marcar la vía de la fuente (Checks lo pide), así que conviene actualizar las dos PCs juntas. Después de actualizar, "Add standard parts" en la biblioteca de Martin completa las corrientes y resistencias de las partes de la base. La biblioteca del instalador ya está en el formato 5 (no hace falta `bundle_my_library`, salvo que la de la otra PC tenga cambios).
 
-**Para la próxima versión (en `main` o por subir):** la hembra de 41 vías MS3470A20-41S en la base (2026-12-16); las hojas de pinout con los grandes primero y sin la primera hoja en blanco (2026-12-17); **conectores ocultos** y el diagrama impreso tal cual (2026-12-21). Cambia el proyecto al **formato 12** (el 11, conectores ocultos; el 12, splices ocultos): una versión anterior no abre después los arneses guardados con esta (queda su `.v10.bak` / `.v11.bak`), así que hay que actualizar juntas las PCs. El chasis de Martin ya está en el 11 (guardado con la ventana de dev). Además, las **correcciones del análisis completo** del 2026-12-22 (`docs/analisis-2026-12-22.md`; decisiones de ese día): decimales con punto, piezas que faltan en la biblioteca, una sola ventana, archivos cambiados desde otra PC, boot de breakout en la hoja de corte, encuadre del diagrama, Ctrl+S / Ctrl+Z / Ctrl+Y. Sin cambio de formato propio.
+**Para la próxima versión (en `main` o por subir):** la hembra de 41 vías MS3470A20-41S en la base (2026-12-16); las hojas de pinout con los grandes primero y sin la primera hoja en blanco (2026-12-17); **conectores ocultos** y el diagrama impreso tal cual (2026-12-21). Cambia el proyecto al **formato 12** (el 11, conectores ocultos; el 12, splices ocultos): una versión anterior no abre después los arneses guardados con esta (queda su `.v10.bak` / `.v11.bak`), así que hay que actualizar juntas las PCs. El chasis de Martin ya está en el 11 (guardado con la ventana de dev). Además, las **correcciones del análisis completo** del 2026-12-22 (`docs/analisis-2026-12-22.md`; decisiones de ese día): decimales con punto, piezas que faltan en la biblioteca, una sola ventana, archivos cambiados desde otra PC, boot de breakout en la hoja de corte, encuadre del diagrama, Ctrl+S / Ctrl+Z / Ctrl+Y. Sin cambio de formato propio. Y la tanda de **uso y comodidad** del mismo día: columnas y paneles que se ensanchan, "Goes to" con la función de cada vía, un solo número por breakout, el diagrama a escala que no salta, la rueda sobre las tablas y la ventana que abre como se la dejó.
 
 **Rama `plano-del-auto`, en pausa (2026-12-22):** el arnés sobre el plano del auto, completa y subida. **Choca con `main`:** las dos usan el formato 11 de proyecto para cosas distintas. No abrir arneses reales con ella hasta unirla; los pasos para retomarla están en `docs/analisis-2026-12-22.md`.
 
@@ -34,7 +34,7 @@ Registro del estado del proyecto y de las decisiones tomadas. El diseño vigente
 - **Archivos reales de Martin** (al 2026-11-01 siguen en el formato anterior a la versionada, `user_version` 0: la 0.1.3 los migra al abrirlos, con su `.v0.bak`; probado en copias): biblioteca `C:\Users\yo\Documents\Harness Designer\library.db` (la usan la app instalada y la de desarrollo; `settings.json` en `%APPDATA%\com.martinbinaghi.arneses\` dice cuál abrir) y arnés `examples/TC2000-MOTOR-EXTERNO.db` (no versionado). **Para probar en la app de desarrollo, `tools/cdp/launch.ps1`**: trabaja solo con copias y con su propia configuración (nota de entorno, abajo).
 - **Commits y releases los hace Martin.** Antes de cada release, copiar su biblioteca al instalador: `HD_LIBRARY="C:/Users/yo/Documents/Harness Designer/library.db" cargo test bundle_my_library -- --ignored` (en `src-tauri/`; rehace también el arnés de ejemplo). Instalador firmado (la clave de las actualizaciones está en `C:/Users/yo/.tauri/harness-designer.key`, con contraseña; nunca en el repo): `TAURI_SIGNING_PRIVATE_KEY` (el contenido de la clave) y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` en el entorno, `pnpm tauri build` → `src-tauri/target/release/bundle/nsis/` (instalador + `.sig`), y `node tools/release/latest-json.mjs` arma el `latest.json`. La release se publica como versión normal (no pre-release) con el instalador y el `latest.json`; notas en `docs/releases/`.
 - **Estructura del código:** ver el plan, sección 2 ("Estructura del código"). Ninguna pantalla importa de otra; cada regla del taller vive solo en Rust.
-- **Verificar antes de terminar:** `cargo test` (197), `cargo clippy` sin advertencias, `cargo fmt --check`, `pnpm test` (14), `npx tsc`, `pnpm build`. Para cambios visuales, la app real con CDP (nota de abajo). Al cambiar el formato de los proyectos, `cargo test upgrade_bundled_files -- --ignored` (los `examples/` que no estén en la PC se saltean).
+- **Verificar antes de terminar:** `cargo test` (199), `cargo clippy` sin advertencias, `cargo fmt --check`, `pnpm test` (17), `npx tsc`, `pnpm build`. Para cambios visuales, la app real con CDP (nota de abajo). Al cambiar el formato de los proyectos, `cargo test upgrade_bundled_files -- --ignored` (los `examples/` que no estén en la PC se saltean).
 - **Ejemplo para pruebas:** `examples/engine-demo-library.db` + `examples/engine-demo.harness.db` (no versionados).
 
 **Qué funciona:** todo lo del plan hasta la etapa 6 — biblioteca (con base estándar, dispositivos, fotos), topología, diagrama de armado (a escala opcional), esquemático pin a pin, conectores con pinout editable y Duplicate, cables, splices/masas/componentes, chequeos agrupados, costos y BOM, impresión (lista de corte con redondeo, pinout, hoja de armado por breakouts, etiquetas). Formato de archivo versionado con migraciones; autoguardado de la biblioteca por partes; cálculos en el núcleo, por revisión; deshacer/rehacer.
@@ -606,6 +606,41 @@ Registro del estado del proyecto y de las decisiones tomadas. El diseño vigente
 - **Qué:** botón de guardar al lado de deshacer y Ctrl+S, en todas las pestañas (sale del botón de Topology, que queda con New, Open, Save as). Ctrl+Y rehace. Ctrl+Z en un buscador o un campo a medio escribir deshace lo escrito. Abrir y guardar el arnés salieron de Topology a `platform/useProjectFile.ts`.
 - **Por qué:** Ctrl+S no hacía nada, y Ctrl+Z en un buscador deshacía un cambio del arnés.
 - El nombre que toma un arnés nuevo al guardarse (el del archivo) lo pone ahora el núcleo.
+
+### 2026-12-22 — Una sola tabla para la pantalla, con columnas que se ensanchan
+- **Qué:** `components/DataTable.tsx` reemplaza las tablas de Wires, el pinout, Topology, Splices, Costs y la biblioteca. Cada columna se arrastra, con doble clic queda del ancho de su contenido y se recuerda en la computadora (`localStorage`). Las que no se tocaron se reparten lo que queda. El título queda fijo al bajar, Enter baja una fila y lo cortado se lee en el tooltip. Los paneles laterales también se ensanchan. Las hojas impresas no la usan.
+- **Por qué:** pedido de Martin: los textos no entraban y no había forma de verlos. Además cada tabla tenía su letra, su alto de fila y sus anchos.
+- **Alternativas:** una librería de tablas (mucho más de lo que hace falta, y las celdas acá son campos); guardar los anchos en el arnés (son de la pantalla de cada uno, y cambiarían el archivo).
+
+### 2026-12-22 — "Goes to" dice qué es cada destino
+- **Qué:** en la lista, al lado de cada vía va la función de su cable y a dónde va ("SIGNAL → Coil 1:3"), el nombre de la vía en el dispositivo o "free"; se busca también por eso. Vacío, un clic ofrece las vías que esperan la misma función y después los conectores. En la celda, debajo, solo si la vía del otro lado dice algo más (el nombre en el dispositivo o la referencia externa): la función del cable es la misma en las dos puntas y repetirla era ruido. El Inspector usa el mismo campo (`EndEditor` se borró).
+- **Por qué:** Martin tenía que ir y venir entre conectores para saber qué hacía cada pin. La lista cortaba además en 50: del conector de motor faltaban 11 vías; ahora llega a 200.
+- **Alternativas:** una columna más con la función del otro lado (repite la de esta fila); un panel con el pinout del otro conector al lado (ocupa mucho para algo que se mira un momento).
+
+### 2026-12-22 — Un solo número por breakout
+- **Qué:** `logic/breakouts.ts` numera los breakouts, y lo usan el dibujo de armado, la lista de termo y terminaciones, el diagrama, el árbol y las tablas. Revisions compara por ID de nodo: el número cambia al agregar ramas y todo aparecería cambiado.
+- **Por qué:** la lista de corte y la hoja de armado llamaban distinto al mismo breakout. En el TC2000, el "Breakout 4" de la lista de termo era el 5 del dibujo, y el 4 del dibujo era el 15 de la lista. En la mesa eso es cortar o poner el termo equivocado.
+- **Pendiente:** los mensajes de Checks siguen diciendo "Breakout at node 15" (el ID se ve en Topology). Cambiar el texto haría contar de nuevo los que ya se aceptaron, porque se reconocen por el texto exacto.
+
+### 2026-12-22 — A escala, el dibujo queda quieto
+- **Qué:** la escala se elige al activar "To scale" y no cambia sola; "Adjust the scale" aparece si hace falta. Una rama nueva toma el largo con el que se la dibujó. "+ Node" no cambia el zoom. Al agregar o sacar algo se fijan las posiciones de todos.
+- **Por qué:** Martin: al crear el arnés a escala, cada rama hacía saltar el zoom. La escala salía del tramo más corto, así que cada rama nueva (de 100 mm) o cada largo editado redibujaba todo de otro tamaño.
+- **Alternativas:** cambiar la escala y compensar el zoom para que no se note (los textos y las piezas cambiaban de tamaño igual); que la rama nueva siga naciendo de 100 mm (no quedaba donde se la soltaba).
+
+### 2026-12-22 — El anti-rebote va solo en lo que se desplaza
+- **Qué:** `overscroll-behavior: none` pasa de `*` a la lista de paneles y pantallas de `styles/base.css`.
+- **Por qué:** WebView2 (visto con Edg 159) respeta esa propiedad también en lo que tiene `overflow: hidden` y en los campos, aunque no se desplacen: con el mouse sobre una celda, un campo o un nombre recortado, la rueda no movía nada. Está así en la 0.2.0 publicada.
+- **Ojo al probar la rueda por CDP:** dos golpes seguidos (menos de un segundo) van al primer panel aunque el mouse esté en otro. Hay que esperar entre uno y otro.
+
+### 2026-12-22 — El tamaño de la ventana, sin el plugin
+- **Qué:** `window_size.rs` guarda en `settings.json` si estaba maximizada y su tamaño; la primera vez abre maximizada.
+- **Alternativa:** el plugin oficial `tauri-plugin-window-state`: su versión actual obliga a actualizar Tauri y casi todas las dependencias. No era para mezclarlo acá.
+
+### 2026-12-22 — Los splices se cargan en su pestaña
+- **Qué:** la parte y la ubicación de splices, masas y componentes se editan en la tabla de Splices, no solo en el Inspector. La ubicación es una sola lista con los nodos y los tramos, con su número y qué hay ahí ("Motor · node 1", "S4 · Breakout 1 – Lambda", con el largo al lado). Al pasar un splice de un conector al tramo que le llega, se mide desde ese conector. Las reglas, en `logic/placement.ts`, las comparten la tabla y el Inspector.
+- **Por qué:** Martin: había que configurarlos en el panel derecho, y "de x número a y número" obligaba a ir a otro panel a ver qué nodo era cada uno.
+- **Alternativas:** dejar primero "At a node / On a segment" y después el cuál, como en el Inspector (dos pasos, y al cambiar ponía el primer tramo del arnés).
+- **Confirmado por Martin** de lo anterior del día: a escala, la rama nueva toma el largo dibujado; en Connectors, el árbol arranca cerrado.
 
 ## Registro de sesiones
 
@@ -1344,3 +1379,14 @@ pm"` (carpeta del usuario, ya en el PATH, sin administrador) deja el comando `pn
   - manual y sus cuatro capturas al día.
 - Probado en la ventana de prueba con copias del TC2000 y la biblioteca: los campos numéricos, guardar con uno a medio escribir, borrar un cable en uso, archivo cambiado desde afuera (arnés y biblioteca), segunda ventana y cierre. `cargo test` 197, `cargo clippy` y `cargo fmt` limpios, `pnpm test` 14, `tsc`. Sin commit.
 - Pendiente de respuesta de Martin: si el límite de caída de tensión es para la suma de ida y vuelta por masa.
+- **Uso y comodidad** (Martin: el análisis no había sido exhaustivo en eso; trajo cuatro puntos). Se recorrieron todas las pantallas con el TC2000 en 1180 y 1920 px, contando textos cortados. Hecho, además de las decisiones del día:
+  - la ficha del conector, en una grilla alineada y sin huecos; los desplegables con una sola flecha y el texto alineado con los campos;
+  - Topology con los tramos primero y con nombres (los nodos eran solo números); en Splices, qué une cada uno y filas de un renglón (antes tres); Costs en pestañas, con el total arriba y avisando si faltan precios;
+  - "+ New connector" pide la pieza (ponía la primera de la biblioteca sin decirlo) y sale con su terminación sugerida;
+  - boots y termos: solo los de la terminación elegida;
+  - color del cable con muestra y lista también en el pinout; borrar y demás acciones de cada fila, tenues hasta pasar por ella;
+  - el diagrama y el esquema se reencuadran al agrandar la ventana, si nadie movió la vista;
+  - manual con una captura más ("Goes to") y las otras cuatro al día.
+- Medido con la versión compilada: 11 ms por tecla en el pinout de 61 vías y 22 en Wires, como antes; cambiar de pestaña, 11 a 105 ms.
+- **Revisión del código** (/code-review high) antes del commit: nueve problemas de lo hecho en el día, corregidos. Los que más importaban: en "Goes to", un destino escrito completo podía elegir otro que lo contiene ("SP: 12V+" → "SP: 12V+ INJ"); en Wires, conectar con una vía que esperaba un cable dejaba dos en vez de juntarlos (ahora Wires, el Inspector y el pinout usan la misma regla: `setWireEnd` / `connectFromPin`); el doble clic en el borde de una columna solo ensanchaba; y la ventana podía abrir más grande que la pantalla.
+- `cargo test` 199, `cargo clippy` y `cargo fmt` limpios, `pnpm test` 17, `tsc`. Sin cambio de formato.

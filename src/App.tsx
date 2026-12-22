@@ -18,6 +18,8 @@ import Tree from "./panels/TreePanel";
 import Inspector from "./panels/Inspector";
 import { CloseIcon, MaximizeIcon, MinimizeIcon, PanelIcon, RedoIcon, SaveIcon, UndoIcon } from "./components/icons";
 import { UpdateStatus } from "./components/UpdateStatus";
+import { BreakoutNumbers } from "./components/BreakoutNumbers";
+import { SidePanel } from "./components/SidePanel";
 import { useBackedState } from "./platform/useBackedState";
 import { useProjectFile } from "./platform/useProjectFile";
 import { commitDraft, writingDraft } from "./platform/draftText";
@@ -33,7 +35,8 @@ interface LibraryChange {
   save_error: string | null;
 }
 import { emptyLibrary } from "./model/library";
-import { NOTHING_HIDDEN } from "./logic/hidden";
+import { asBuilt, NOTHING_HIDDEN } from "./logic/hidden";
+import { breakoutNumbers } from "./logic/breakouts";
 import "./styles/index.css";
 
 const SECTIONS = ["Library", "Topology", "Diagram", "Schematic", "Connectors", "Wires", "Splices", "Checks", "Costs", "Print", "Revisions", "Manual"] as const;
@@ -273,6 +276,7 @@ export default function App() {
   const electrical = calc?.electrical ?? null;
   const hidden = calc?.hidden ?? NOTHING_HIDDEN;
   const hiddenWires = useMemo(() => new Set(hidden.wire_ids), [hidden]);
+  const numbers = useMemo(() => (project ? breakoutNumbers(asBuilt(project, hidden)) : undefined), [project, hidden]);
   const destinations = useMemo(() => new Map((calc?.destinations ?? []).map((d) => [d.cavity_assignment_id, d])), [calc]);
 
   // Ctrl+S guarda el arnés (la biblioteca se guarda sola). Ctrl+Z / Ctrl+Y
@@ -298,13 +302,18 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
-  // Paneles laterales ocultables; la preferencia se recuerda entre sesiones.
+  // Paneles laterales ocultables; la preferencia se recuerda entre sesiones. En
+  // Connectors el árbol tiene la suya y arranca cerrado: repite la lista de
+  // conectores y le saca lugar al pinout.
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem("treeOpen") !== "false");
+  const [connectorsTreeOpen, setConnectorsTreeOpen] = useState(() => localStorage.getItem("connectorsTreeOpen") === "true");
   const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem("inspectorOpen") !== "false");
   useEffect(() => {
     localStorage.setItem("treeOpen", String(treeOpen));
+    localStorage.setItem("connectorsTreeOpen", String(connectorsTreeOpen));
     localStorage.setItem("inspectorOpen", String(inspectorOpen));
-  }, [treeOpen, inspectorOpen]);
+  }, [treeOpen, connectorsTreeOpen, inspectorOpen]);
+  const [treeShown, showTree] = section === "Connectors" ? [connectorsTreeOpen, setConnectorsTreeOpen] : [treeOpen, setTreeOpen];
 
   const showPanels = section !== "Library" && section !== "Print" && section !== "Revisions" && section !== "Manual";
   const errorCount = activeFindings.filter((f) => f.severity === "error").length;
@@ -357,9 +366,9 @@ export default function App() {
           <>
             <button
               className="icon-button"
-              onClick={() => setTreeOpen(!treeOpen)}
-              aria-pressed={treeOpen}
-              title={treeOpen ? "Hide tree panel" : "Show tree panel"}
+              onClick={() => showTree(!treeShown)}
+              aria-pressed={treeShown}
+              title={treeShown ? "Hide tree panel" : "Show tree panel"}
               aria-label="Toggle tree panel"
             >
               <PanelIcon side="left" />
@@ -393,118 +402,128 @@ export default function App() {
         </button>
       </nav>
 
-      <div className="shell">
-        {showPanels && treeOpen && <Tree project={project} selection={selection} onSelect={setSelection} />}
+      <BreakoutNumbers value={numbers}>
+        <div className="shell">
+          {showPanels && treeShown && (
+            <SidePanel id="tree" side="left" width={220} min={150} max={480}>
+              <Tree project={project} selection={selection} onSelect={setSelection} />
+            </SidePanel>
+          )}
 
-          <Pane name="Library" active={section === "Library"} visited={visited}>
-            <LibraryScreen
-              library={library}
-              setLibrary={setLibrary}
-              loadLibrary={loadLibrary}
-              cancelLibraryEdits={cancelLibraryEdits}
-              flushLibraryEdits={libraryHistory.flush}
-              saving={libraryHistory.saving}
-              saveError={librarySaveError}
-              filePath={libraryPath}
-              setFilePath={setLibraryPath}
-              project={project}
-            />
-          </Pane>
-          <Pane name="Topology" active={section === "Topology"} visited={visited}>
-            {topology}
-          </Pane>
-          <Pane name="Diagram" active={section === "Diagram"} visited={visited} canvas={!!project}>
-            {project ? (
-              <Diagram
-                key={file.opened}
-                project={project}
-                hidden={hidden}
-                setProject={setProject}
-                report={report}
-                projectRevision={projectStatus.revision}
+            <Pane name="Library" active={section === "Library"} visited={visited}>
+              <LibraryScreen
                 library={library}
-                findings={activeFindings}
-                selection={selection}
-                onSelect={setSelection}
-                destinations={destinations}
-                gauges={gauges}
-                onOpen={setSection}
+                setLibrary={setLibrary}
+                loadLibrary={loadLibrary}
+                cancelLibraryEdits={cancelLibraryEdits}
+                flushLibraryEdits={libraryHistory.flush}
+                saving={libraryHistory.saving}
+                saveError={librarySaveError}
+                filePath={libraryPath}
+                setFilePath={setLibraryPath}
+                project={project}
               />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Schematic" active={section === "Schematic"} visited={visited} canvas={!!project}>
-            {project ? (
-              <Schematic key={file.opened} project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} hidden={hidden} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Connectors" active={section === "Connectors"} visited={visited}>
-            {project ? (
-              <Connectors project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} report={report} destinations={destinations} gauges={gauges} onOpen={setSection} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Wires" active={section === "Wires"} visited={visited}>
-            {project ? (
-              <Wires project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} electrical={electrical} hiddenWires={hiddenWires} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Splices" active={section === "Splices"} visited={visited}>
-            {project ? (
-              <Splices project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Checks" active={section === "Checks"} visited={visited}>
-            {project ? (
-              <Checks project={project} setProject={setProject} library={library} findings={findings} selection={selection} onSelect={setSelection} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Costs" active={section === "Costs"} visited={visited}>
-            {project ? (
-              <Costs project={project} library={library} selection={selection} onSelect={setSelection} report={report} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Print" active={section === "Print"} visited={visited}>
-            {project ? (
-              <Print project={project} setProject={setProject} library={library} report={report} destinations={destinations} projectRevision={projectStatus.revision} hidden={hidden} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Revisions" active={section === "Revisions"} visited={visited}>
-            {project ? (
-              <Revisions project={project} library={library} filePath={file.path} unsaved={projectStatus.unsaved} flushProjectEdits={projectHistory.flush} onFrozen={afterFreeze} />
-            ) : (
-              topology
-            )}
-          </Pane>
-          <Pane name="Manual" active={section === "Manual"} visited={visited}>
-            <Manual onOpen={setSection} />
-          </Pane>
-        {showPanels && inspectorOpen && <Inspector project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} findings={findings} report={report} electrical={electrical} projectRevision={projectStatus.revision} />}
-      </div>
+            </Pane>
+            <Pane name="Topology" active={section === "Topology"} visited={visited}>
+              {topology}
+            </Pane>
+            <Pane name="Diagram" active={section === "Diagram"} visited={visited} canvas={!!project}>
+              {project ? (
+                <Diagram
+                  key={file.opened}
+                  project={project}
+                  hidden={hidden}
+                  setProject={setProject}
+                  report={report}
+                  projectRevision={projectStatus.revision}
+                  library={library}
+                  findings={activeFindings}
+                  selection={selection}
+                  onSelect={setSelection}
+                  destinations={destinations}
+                  gauges={gauges}
+                  onOpen={setSection}
+                />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Schematic" active={section === "Schematic"} visited={visited} canvas={!!project}>
+              {project ? (
+                <Schematic key={file.opened} project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} hidden={hidden} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Connectors" active={section === "Connectors"} visited={visited}>
+              {project ? (
+                <Connectors project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} report={report} destinations={destinations} gauges={gauges} onOpen={setSection} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Wires" active={section === "Wires"} visited={visited}>
+              {project ? (
+                <Wires project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} electrical={electrical} hiddenWires={hiddenWires} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Splices" active={section === "Splices"} visited={visited}>
+              {project ? (
+                <Splices project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Checks" active={section === "Checks"} visited={visited}>
+              {project ? (
+                <Checks project={project} setProject={setProject} library={library} findings={findings} selection={selection} onSelect={setSelection} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Costs" active={section === "Costs"} visited={visited}>
+              {project ? (
+                <Costs project={project} library={library} selection={selection} onSelect={setSelection} report={report} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Print" active={section === "Print"} visited={visited}>
+              {project ? (
+                <Print project={project} setProject={setProject} library={library} report={report} destinations={destinations} projectRevision={projectStatus.revision} hidden={hidden} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Revisions" active={section === "Revisions"} visited={visited}>
+              {project ? (
+                <Revisions project={project} library={library} filePath={file.path} unsaved={projectStatus.unsaved} flushProjectEdits={projectHistory.flush} onFrozen={afterFreeze} />
+              ) : (
+                topology
+              )}
+            </Pane>
+            <Pane name="Manual" active={section === "Manual"} visited={visited}>
+              <Manual onOpen={setSection} />
+            </Pane>
+          {showPanels && inspectorOpen && (
+            <SidePanel id="inspector" side="right" width={260} min={220} max={560}>
+              <Inspector project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} findings={findings} report={report} electrical={electrical} projectRevision={projectStatus.revision} />
+            </SidePanel>
+          )}
+        </div>
+      </BreakoutNumbers>
 
       <div className="status-bar">
         <span><span className="status-dot status-dot-error" />{errorCount} error{errorCount === 1 ? "" : "s"}</span>
         <span><span className="status-dot status-dot-warning" />{warningCount} warning{warningCount === 1 ? "" : "s"}</span>
         <span style={{ flex: 1 }} />
         {saveNotice && (
-          <button className="status-notice" role="alert" onClick={() => setSaveNotice("")} title="Click to dismiss">{saveNotice}</button>
+          <button className="status-notice" role="alert" onClick={() => setSaveNotice("")} title={`${saveNotice} (click to dismiss)`}>{saveNotice}</button>
         )}
         {appNotice && (
-          <button className="status-notice" onClick={() => setAppNotice("")} title="Click to dismiss">{appNotice}</button>
+          <button className="status-notice" onClick={() => setAppNotice("")} title={`${appNotice} (click to dismiss)`}>{appNotice}</button>
         )}
         {project ? (
           // Clic: los datos del arnés (nombre, código, márgenes) en el Inspector.

@@ -135,9 +135,54 @@ button {
   background-color: var(--surface-2);
 }
 
+/* La flecha la dibuja el programa, igual en todos los desplegables: la del sistema
+   además corre el texto, que quedaba desalineado con los campos de al lado. */
+select,
+input.search-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 1.7em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B6470' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5em center;
+  background-size: 12px 12px;
+  text-overflow: ellipsis;
+}
+
 button {
   cursor: pointer;
   font-weight: 500;
+}
+
+/* En una barra, todo del mismo alto. */
+.toolbar > input:not([type="checkbox"]),
+.toolbar > select,
+.toolbar > button:not(.filter-chip) {
+  box-sizing: border-box;
+  height: 30px;
+}
+
+.toolbar > .icon-button {
+  width: 30px;
+}
+
+/* Una casilla con su texto. */
+.check-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.check-field input {
+  margin: 0;
+}
+
+/* Un número se escribe: las flechitas ocupaban lugar y corrían el valor. */
+input[type="number"]::-webkit-inner-spin-button {
+  display: none;
 }
 
 button:hover:not(:disabled) {
@@ -172,18 +217,14 @@ button:focus-visible {
   outline-offset: -1px;
 }
 
-/* Controles dentro de una tabla: se leen como celda, no como formulario web.
-   El <select> nativo sigue dibujando su flecha aunque se le saque el borde y
-   el fondo (no es CSS de appearance normal) — eso es lo que se veía como
-   "demasiadas flechas" en una fila con varios selects. Se la sacamos: el
-   fondo que aparece al pasar el mouse ya avisa que es editable, igual que
-   los inputs de al lado (ningún input de tabla tiene flecha ni borde). */
+/* Controles dentro de una tabla: se leen como celda, no como formulario web. El
+   fondo que aparece al pasar el mouse avisa que es editable. */
 table input,
 table select {
   width: 100%;
   border: none;
   border-radius: 0;
-  background: transparent;
+  background-color: transparent;
   padding: 0.1rem 0;
   font-family: inherit;
   font-size: inherit;
@@ -194,18 +235,11 @@ table input[type="number"] {
   min-width: 4.5em;
 }
 
-/* Flecha propia, chica y anclada al borde derecho de la celda (no al final
-   del texto) para que quede alineada entre filas sin importar el largo del
-   valor — a diferencia de la flecha nativa del sistema operativo que se
-   sacó arriba. */
-table select {
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B6470' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
+table select,
+table input.search-select {
+  padding-right: 14px;
   background-position: right center;
   background-size: 8px 8px;
-  padding-right: 14px;
 }
 
 table input:hover,
@@ -255,6 +289,7 @@ table select:focus {
 }
 
 .tabs-divider {
+  align-self: center;
   width: 1px;
   height: 16px;
   margin: 0 0.3rem;
@@ -329,7 +364,8 @@ table.compact-table {
   position: fixed;
   z-index: 50;
   box-sizing: border-box;
-  overflow-y: auto;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
   margin: 0;
   padding: 0.25rem 0;
   list-style: none;
@@ -338,20 +374,33 @@ table.compact-table {
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.15);
-  font-family: var(--font-mono);
   font-size: 0.82rem;
+  /* Lo que se elige y qué es, en dos columnas: así se recorre con la vista. */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
 }
 
 .suggest-list li {
-  overflow: hidden;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
   padding: 0.3rem 0.7rem;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
 
+.suggest-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .suggest-detail {
-  margin-left: 0.8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 1.2em;
   color: var(--text-muted);
 }
 
@@ -364,23 +413,17 @@ table.compact-table {
 }
 
 .suggest-list .suggest-group {
+  display: block;
   padding: 0.4rem 0.7rem 0.2rem;
-  font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
   cursor: default;
 }
 
-/* Desplegable con buscador (SearchSelect): la flecha dice que hay una lista. */
+/* Desplegable con buscador (SearchSelect). */
 input.search-select {
-  min-width: 12em;
-  padding-right: 1.4em;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-  background-position: right 0.75em center, right 0.45em center;
-  background-size: 0.3em 0.3em;
-  background-repeat: no-repeat;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* Fila de algo que no va en esta versión del arnés (conector oculto). */

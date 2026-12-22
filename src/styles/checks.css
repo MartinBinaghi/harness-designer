@@ -51,6 +51,11 @@
   margin: 0 0 0.8rem;
 }
 
+/* Una explicación de un renglón, arriba de una tabla. */
+.hint-line {
+  max-width: none;
+}
+
 section {
   margin-bottom: 2rem;
 }

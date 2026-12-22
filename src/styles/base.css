@@ -23,8 +23,20 @@ html, body, #root {
 /* Con un touchpad de precisión (la notebook), WebView2 hace "rebotar" lo que se desplaza al pasarse del
    borde (la ventana entera o un panel, como la tabla del pinout): el contenido se corre y deja franjas en
    blanco hasta volver. Una app de escritorio no rebota. Además, llegar al final de un panel no sigue
-   desplazando el de afuera. */
-* {
+   desplazando el de afuera.
+   Va solo en lo que se desplaza hacia abajo, uno por uno. Aplicada a todo (`*`), WebView2 la respeta también
+   en lo que recorta su texto y en los campos, que no se desplazan: con el mouse encima de una celda o de un
+   nombre, la rueda no movía nada. */
+html,
+body,
+.screen,
+.tree-panel,
+.inspector-panel,
+.cn-list-rows,
+.lib-list-rows,
+.dt-fill,
+.suggest-list,
+.dg-dialog-body {
   overscroll-behavior: none;
 }
 

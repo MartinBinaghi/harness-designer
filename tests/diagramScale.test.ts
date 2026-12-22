@@ -1,7 +1,7 @@
 // Chequeo de la geometría del diagrama a escala. Uso: pnpm test (todos) o node tests/<archivo>
 import assert from "node:assert/strict";
 import { curveLength, plus, sampleCurve, segmentCurve, type Size, type XY } from "../src/logic/diagramPath.ts";
-import { draggedBase, rootedTree, scaledEnds, scaledLayout, scaleFor, type ScaledNode, type ScaleShape } from "../src/logic/diagramScale.ts";
+import { draggedBase, lengthAsDrawn, rootedTree, scaledEnds, scaledLayout, scaleFor, type ScaledNode, type ScaleShape } from "../src/logic/diagramScale.ts";
 
 const near = (a: number, b: number, eps = 0.5) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -88,6 +88,17 @@ for (const lengthMm of [50, 60, 70, 80, 150]) {
     if (t.k < 3) near(t.scaled.get(3)!.center.y, y);
     if (y === 0) near(t.scaled.get(3)!.center.x - size.w / 2 - t.hub.x, lengthMm * t.k);
   }
+}
+
+// Una rama dibujada a mano: con el largo que se le pone, a la misma escala, queda donde se la soltó.
+for (const at of [{ x: 420, y: 0 }, { x: 380, y: 130 }, { x: 300, y: -90 }]) {
+  const d = one(300, at);
+  const mm = lengthAsDrawn(d.shape, d.base, 3, 1);
+  assert.equal(mm % 10, 0);
+  const tree = rootedTree([{ node_a_id: 1, node_b_id: 2, length_mm: 1000 }, { node_a_id: 2, node_b_id: 3, length_mm: mm }], [1, 2, 3], 1);
+  const drawnAt = scaledLayout({ ...d.shape, tree }, d.base, 1);
+  near(drawnAt.get(3)!.center.x - drawnAt.get(2)!.center.x, at.x, 8);
+  near(drawnAt.get(3)!.center.y - drawnAt.get(2)!.center.y, at.y, 8);
 }
 
 // Arrastrar al otro lado del breakout: en el dibujo libre queda a la misma distancia, y si vuelve, donde estaba.

@@ -10,6 +10,13 @@ import { libraryPartText, searchParts } from "../../logic/partSearch";
 import { PartSelect } from "../../components/PartSelect";
 import { NumberInput } from "../../components/NumberInput";
 import { NewPart, PartNameField, scrollIntoList, type TabProps } from "./shared";
+import { DataTable, type Column } from "../../components/DataTable";
+
+const PIN_COLUMNS: Column[] = [
+  { id: "cavity", label: "Cavity", width: 78 },
+  { id: "name", label: "Pin name", width: 150, min: 110, grow: 1 },
+  { id: "function", label: "Function", width: 200, min: 120, grow: 3 },
+];
 
 /**
  * Dispositivos (PDM, ECU, volante del cliente…): lista + ficha, como
@@ -162,7 +169,7 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
             <input value={part.manufacturer ?? ""} onChange={(e) => onPart({ manufacturer: e.currentTarget.value || null })} placeholder="—" />
           </label>
           <label>
-            <span className="field-label">USD</span>
+            <span className="field-label">Price (USD)</span>
             <NumberInput nullable value={part.price_usd} onCommit={(v) => onPart({ price_usd: v })} placeholder="—" />
           </label>
           <label className="lib-field-wide">
@@ -221,20 +228,17 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
 
           <div className="dev-body">
             <section className="lib-card dev-pins">
-              <table className="dev-pin-table">
-                <thead><tr><th className="dev-col-cav">Cavity</th><th className="dev-col-name">Pin name</th><th>Function</th></tr></thead>
-                <tbody>
+              <DataTable id="library-device-pins" className="dev-pin-table" columns={PIN_COLUMNS}>
                   {rows.map((r) => (
                     <tr key={r.cavityId} className={r.cavityId === pickedCavity ? "selected-row" : undefined}>
                       <td className="dev-col-cav">
                         {r.cavityId}
                         {!r.inHousing && <span className="dev-warn" title="This housing has no such cavity: clear it or pick the right housing"> not in housing</span>}
                       </td>
-                      <td>
+                      <td className="mono">
                         <span className="dev-name-cell">
                           <input
                             id={`dev-pin-${r.cavityId}`}
-                            className="cn-cell cn-mono"
                             value={r.name}
                             placeholder="—"
                             aria-label={`Pin name of ${r.cavityId}`}
@@ -246,7 +250,7 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
                       </td>
                       <td>
                         <input
-                          className="cn-cell"
+                         
                           value={r.fn}
                           placeholder="—"
                           aria-label={`Function of ${r.cavityId}`}
@@ -256,8 +260,7 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
                       </td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
+              </DataTable>
               {rows.length === 0 && <p className="hint">The housing has no cavities yet: add them in Library → Connectors.</p>}
               <p className="hint dev-footnote">A name used on two pins (OUT1 on A1 and A10) is one output split over two pins: wire each one.</p>
             </section>

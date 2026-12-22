@@ -1,6 +1,7 @@
 import type { ProjectData, Selection } from "../model/project";
 import { buildTreeEntries } from "../logic/tree";
 import { infoFor } from "../logic/nodeLabels";
+import { useBreakoutNumbers } from "../components/BreakoutNumbers";
 
 function isSelected(selection: Selection, target: Selection): boolean {
   return !!selection && !!target && selection.kind === target.kind && selection.id === target.id;
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export default function Tree({ project, selection, onSelect }: Props) {
+  const numbers = useBreakoutNumbers();
   if (!project) {
     return (
       <div className="tree-panel">
@@ -39,7 +41,7 @@ export default function Tree({ project, selection, onSelect }: Props) {
       </button>
       <div>
         {entries.map(({ nodeId, depth, lengthMm }) => {
-          const info = infoFor(project, nodeId);
+          const info = infoFor(project, nodeId, numbers);
           const selected = isSelected(selection, info.select);
           return (
             <button
@@ -49,7 +51,7 @@ export default function Tree({ project, selection, onSelect }: Props) {
               onClick={() => onSelect(info.select)}
             >
               <span className={`tree-dot ${info.dotClass}`} />
-              <span className="tree-label">{info.label}</span>
+              <span className="tree-label" title={info.label}>{info.label}</span>
               {lengthMm !== undefined && <span className="tree-length">{lengthMm}mm</span>}
             </button>
           );

@@ -1,8 +1,71 @@
+import { useState, type ReactNode } from "react";
 import type { ProjectData, Selection } from "../model/project";
 import { partNameAndNumber, type Library } from "../model/library";
 import type { CostReport } from "../model/calc";
+import { useBreakoutNumbers } from "../components/BreakoutNumbers";
+import { DataTable, type Column } from "../components/DataTable";
 import { endLabel } from "../logic/projectEdit";
 import { connectorName, spliceName } from "../logic/names";
+import { nodeName, segmentName } from "../logic/nodeLabels";
+
+/**
+ * Lo que calcula el núcleo sobre el arnés (`calc_results`): materiales y costo,
+ * largos de corte, termos, boots y calibres de los splices. Una pestaña por
+ * tema: todo seguido eran ocho tablas, con el costo total al final de todo.
+ */
+
+const TABS = ["Materials", "Cut list", "Heat-shrink", "Boots and molds", "Splices"] as const;
+type Tab = (typeof TABS)[number];
+
+const BOM_COLUMNS: Column[] = [
+  { id: "category", label: "Category", width: 96 },
+  { id: "part", label: "Part", width: 190, min: 130, grow: 2 },
+  { id: "number", label: "Part number", width: 150, min: 110, grow: 1 },
+  { id: "needed", label: "Needed", width: 76, numeric: true },
+  { id: "spare", label: "Spare", width: 66, numeric: true },
+  { id: "unit", label: "Unit", width: 64 },
+  { id: "buy", label: "To buy", width: 74, numeric: true, title: "Rounded up to full packs" },
+  { id: "price", label: "Unit price", width: 92, numeric: true, title: "USD" },
+  { id: "subtotal", label: "Subtotal", width: 92, numeric: true, title: "USD" },
+  { id: "date", label: "Price date", width: 98 },
+];
+const CUT_COLUMNS: Column[] = [
+  { id: "id", label: "ID", width: 70 },
+  { id: "name", label: "Name", width: 140, min: 100, grow: 2 },
+  { id: "from", label: "From", width: 150, min: 110, grow: 2 },
+  { id: "to", label: "To", width: 150, min: 110, grow: 2 },
+  { id: "twist", label: "With twist", width: 96, numeric: true, title: "Length of the route with the twist (mm)" },
+  { id: "margin", label: "Margin", width: 84, numeric: true },
+  { id: "min", label: "Min. margin", width: 100, numeric: true, title: "The least margin its twist needs" },
+  { id: "cut", label: "Cut (mm)", width: 88, numeric: true },
+];
+const DIAMETER_COLUMNS: Column[] = [
+  { id: "segment", label: "Segment", width: 210, min: 140, grow: 2 },
+  { id: "bundle", label: "Bundle Ø", width: 86, numeric: true, title: "mm" },
+  { id: "final", label: "Final Ø", width: 80, numeric: true, title: "mm, with its covering" },
+  { id: "suggested", label: "Suggested covering", width: 200, min: 140, grow: 1 },
+  { id: "alternatives", label: "Alternatives", width: 240, min: 120, grow: 3 },
+];
+const COVERING_COLUMNS: Column[] = [
+  { id: "segment", label: "Segment", width: 210, min: 140, grow: 2 },
+  { id: "part", label: "Heat-shrink", width: 230, min: 150, grow: 2 },
+  { id: "length", label: "Segment (mm)", width: 112, numeric: true },
+  { id: "legs", label: "− Legs", width: 76, numeric: true, title: "What the boots and T-molds at its ends cover (mm)" },
+  { id: "overlap", label: "+ Overlap", width: 86, numeric: true, title: "How much it goes over each of them (mm)" },
+  { id: "cut", label: "Cut (mm)", width: 88, numeric: true },
+];
+const BOOT_COLUMNS: Column[] = [
+  { id: "where", label: "Where", width: 200, min: 130, grow: 1 },
+  { id: "suggested", label: "Suggested", width: 230, min: 150, grow: 2 },
+  { id: "fit", label: "Goes over", width: 260, min: 140, grow: 2, title: "The segments it holds" },
+  { id: "alternatives", label: "Alternatives", width: 220, min: 120, grow: 2 },
+];
+const GAUGE_COLUMNS: Column[] = [
+  { id: "splice", label: "Splice", width: 200, min: 130, grow: 1 },
+  { id: "section", label: "Combined (mm²)", width: 126, numeric: true },
+  { id: "suggested", label: "Suggested gauge", width: 170, min: 130, grow: 1 },
+  { id: "alternatives", label: "Alternatives", width: 260, min: 120, grow: 3 },
+];
 
 interface Props {
   project: ProjectData | null;
@@ -13,288 +76,232 @@ interface Props {
   report: CostReport | null;
 }
 
+const usd = (value: number | null) => (value === null ? "—" : `$${value.toFixed(2)}`);
+
 export default function Costs({ project, library, selection, onSelect, report }: Props) {
-  if (!project) {
-    return <p>Open or load a project first (Topology tab).</p>;
-  }
-
-  function wireLabel(wireId: number): string {
-    const wire = project!.wire_instances.find((w) => w.id === wireId);
-    return wire?.short_id ?? `#${wireId}`;
-  }
-
-  function wireFromTo(wireId: number): [string, string] {
-    const wire = project!.wire_instances.find((w) => w.id === wireId);
-    if (!wire) return ["—", "—"];
-    return [endLabel(project!, wire.end_a), endLabel(project!, wire.end_b)];
-  }
-
-  /** Breakout con boot recto (el resto de los que llegan acá llevan molde en T). */
-  const isBoot = (b: { node_id: number }) => project!.nodes.find((n) => n.id === b.node_id)?.termination === "boot_straight";
-
-  function connectorLabel(id: number): string {
-    const c = project!.connector_instances.find((x) => x.id === id);
-    return c ? connectorName(c) : `#${id}`;
-  }
-
-  function spliceLabel(id: number): string {
-    const s = project!.splice_instances.find((x) => x.id === id);
-    return s ? spliceName(s) : `#${id}`;
-  }
+  const [tab, setTab] = useState<Tab>("Materials");
+  const numbers = useBreakoutNumbers();
+  if (!project) return <p>Open or load a project first (Topology tab).</p>;
+  if (!report) return <p className="status">Computing…</p>;
 
   return (
     <>
-      <div className="toolbar">
-        {!report && <span className="status">Computing…</span>}
-        {report && (
-          <span className="status">
-            {report.cut_list.length} wires · {report.bom.length} parts · total ${report.cost_summary.total_usd.toFixed(2)}
-          </span>
-        )}
-      </div>
+      <nav className="tabs sub-tabs" aria-label="Costs">
+        {TABS.map((t) => (
+          <button key={t} onClick={() => setTab(t)} disabled={t === tab}>{t}</button>
+        ))}
+      </nav>
+      {tab === "Materials" && <Materials project={project} report={report} />}
+      {tab === "Cut list" && <CutList project={project} report={report} selection={selection} onSelect={onSelect} />}
+      {tab === "Heat-shrink" && <HeatShrink project={project} library={library} report={report} numbers={numbers} />}
+      {tab === "Boots and molds" && <BootsAndMolds project={project} library={library} report={report} numbers={numbers} />}
+      {tab === "Splices" && <SpliceGauges project={project} report={report} />}
+    </>
+  );
+}
 
-      {report && (
-        <>
-          <section>
-            <h3>Cut list</h3>
-            <table>
-              <thead>
-                <tr><th>ID</th><th>From</th><th>To</th><th>Length w/ twist (mm)</th><th>Margin</th><th>Min. by twist</th><th>Cut length (mm)</th></tr>
-              </thead>
-              <tbody>
-                {report.cut_list.map((cut) => {
-                  const [from, to] = wireFromTo(cut.wire_id);
-                  const belowMinimum = cut.margin_pct < cut.twist_min_margin_pct;
-                  return (
-                    <tr
-                      key={cut.wire_id}
-                      className={`selectable-row${selection?.kind === "wire" && selection.id === cut.wire_id ? " selected-row" : ""}`}
-                      onClick={() => onSelect({ kind: "wire", id: cut.wire_id })}
-                    >
-                      <td>{wireLabel(cut.wire_id)}</td>
-                      <td>{from}</td>
-                      <td>{to}</td>
-                      <td>{cut.length_with_twist_mm.toFixed(1)}</td>
-                      <td style={belowMinimum ? { color: "var(--warning)" } : undefined}>
-                        {cut.manual ? "by hand" : `${cut.margin_pct.toFixed(1)}%`}
-                        {belowMinimum && ` (min ${cut.twist_min_margin_pct.toFixed(1)}%)`}
-                      </td>
-                      <td>{cut.twist_min_margin_pct.toFixed(1)}%</td>
-                      <td>{cut.cut_length_mm.toFixed(1)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
+function Materials({ project, report }: { project: ProjectData; report: CostReport }) {
+  const { materials_usd, labor_usd, markup_usd, total_usd } = report.cost_summary;
+  const amount = (row: CostReport["bom"][number], value: number) => value.toFixed(row.unit === "meter" ? 2 : 0);
+  const unpriced = report.bom.filter((row) => row.unit_price_usd === null).length;
+  return (
+    <section>
+      <dl className="cost-summary">
+        <div><dt>Materials</dt><dd>{usd(materials_usd)}</dd></div>
+        <div><dt>Labor</dt><dd>{usd(labor_usd)}</dd></div>
+        <div><dt>Markup</dt><dd>{usd(markup_usd)}</dd></div>
+        <div className="cost-total"><dt>Total</dt><dd>{usd(total_usd)}</dd></div>
+      </dl>
+      {unpriced > 0 && <p className="diagram-notice">{unpriced} of {report.bom.length} parts have no price in the library: the total is missing them.</p>}
+      <p className="hint hint-line">
+        Subtotals on {project.project.cost_on_purchased ? "what is bought (full packs)" : "what is used, spare included"}. Spare per category, labor and markup: click the harness name in the tree.
+      </p>
+      <DataTable id="bom" columns={BOM_COLUMNS}>
+        {report.bom.map((row) => (
+          <tr key={row.library_part_id}>
+            <td>{row.category}</td>
+            <td>{row.part_name}</td>
+            <td>{row.part_number ?? "—"}</td>
+            <td className="num">{amount(row, row.quantity_needed)}</td>
+            <td className="num">{row.spare ? amount(row, row.spare) : "—"}</td>
+            <td>{row.unit}</td>
+            <td className="num">{amount(row, row.quantity_to_buy)}</td>
+            <td className="num">{usd(row.unit_price_usd)}</td>
+            <td className="num">{usd(row.subtotal_usd)}</td>
+            <td>{row.price_date ?? "—"}</td>
+          </tr>
+        ))}
+      </DataTable>
+    </section>
+  );
+}
 
-          <section>
-            <h3>Bill of materials</h3>
-            <p className="hint">
-              Subtotals on {project.project.cost_on_purchased ? "what is bought (full packs)" : "what is used, spare included"}. Spare per category, labor and markup: click the harness name in the tree.
-            </p>
-            <table>
-              <thead>
-                <tr><th>Category</th><th>Part</th><th>Part number</th><th>Needed</th><th>Spare</th><th>Unit</th><th>To buy</th><th>Unit price</th><th>Subtotal</th><th>Price date</th></tr>
-              </thead>
-              <tbody>
-                {report.bom.map((row) => (
-                  <tr key={row.library_part_id}>
-                    <td>{row.category}</td>
-                    <td>{row.part_name}</td>
-                    <td>{row.part_number ?? "—"}</td>
-                    <td>{row.quantity_needed.toFixed(row.unit === "meter" ? 2 : 0)}</td>
-                    <td>{row.spare ? row.spare.toFixed(row.unit === "meter" ? 2 : 0) : "—"}</td>
-                    <td>{row.unit}</td>
-                    <td>{row.quantity_to_buy.toFixed(row.unit === "meter" ? 2 : 0)}</td>
-                    <td>{row.unit_price_usd !== null ? `$${row.unit_price_usd.toFixed(2)}` : "—"}</td>
-                    <td>{row.subtotal_usd !== null ? `$${row.subtotal_usd.toFixed(2)}` : "—"}</td>
-                    <td>{row.price_date ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+function CutList({ project, report, selection, onSelect }: { project: ProjectData; report: CostReport; selection: Selection; onSelect: (s: Selection) => void }) {
+  const wires = new Map(project.wire_instances.map((w) => [w.id, w]));
+  return (
+    <section>
+      <p className="hint hint-line">{report.cut_list.length} wires. To cut them on the bench, print the cut list (Print).</p>
+      <DataTable id="cut-list" columns={CUT_COLUMNS}>
+        {report.cut_list.map((cut) => {
+          const wire = wires.get(cut.wire_id);
+          const belowMinimum = cut.margin_pct < cut.twist_min_margin_pct;
+          return (
+            <tr key={cut.wire_id} className={`selectable-row${selection?.kind === "wire" && selection.id === cut.wire_id ? " selected-row" : ""}`} onClick={() => onSelect({ kind: "wire", id: cut.wire_id })}>
+              <td className="mono">{wire?.short_id ?? `#${cut.wire_id}`}</td>
+              <td>{wire?.specific_name}</td>
+              <td>{wire && endLabel(project, wire.end_a)}</td>
+              <td>{wire && endLabel(project, wire.end_b)}</td>
+              <td className="num">{cut.length_with_twist_mm.toFixed(0)}</td>
+              <td className={belowMinimum ? "num over-limit" : "num"}>{cut.manual ? "by hand" : `${cut.margin_pct.toFixed(1)}%`}</td>
+              <td className="num">{cut.twist_min_margin_pct.toFixed(1)}%</td>
+              <td className="num">{cut.cut_length_mm.toFixed(0)}</td>
+            </tr>
+          );
+        })}
+      </DataTable>
+    </section>
+  );
+}
 
-          {report.segment_diameters.length > 0 && (
-            <section>
-              <h3>Segment diameters &amp; covering (termocontraíble)</h3>
-              <table>
-                <thead>
-                  <tr><th>Segment</th><th>Bundle Ø (mm)</th><th>Final Ø (mm)</th><th>Suggested covering</th><th>Alternatives</th></tr>
-                </thead>
-                <tbody>
-                  {report.segment_diameters.map((s) => {
-                    const suggested = s.covering_options.find((c) => c.fits);
-                    const alternatives = s.covering_options.filter((c) => c.fits && c.library_part_id !== suggested?.library_part_id);
-                    return (
-                      <tr key={s.segment_id}>
-                        <td>S{s.segment_id}</td>
-                        <td>{s.bundle_diameter_mm.toFixed(2)}</td>
-                        <td>{s.final_diameter_mm.toFixed(2)}</td>
-                        <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
-                        </td>
-                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
+/** La primera que sirve, y las demás. */
+function Options({ library, options, between }: { library: Library; options: { library_part_id: number; fits: boolean }[]; between?: ReactNode }) {
+  const [suggested, ...others] = options.filter((o) => o.fits);
+  return (
+    <>
+      <td className={suggested ? undefined : "over-limit"}>{suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}</td>
+      {between}
+      <td>{others.map((o) => partNameAndNumber(library, o.library_part_id)).join(", ") || "—"}</td>
+    </>
+  );
+}
 
-          {report.covering_cuts.length > 0 && (
-            <section>
-              <h3>Heat-shrink cut per segment</h3>
-              <table>
-                <thead>
-                  <tr><th>Segment</th><th>Heat-shrink</th><th>Segment (mm)</th><th>− Boot/T-mold legs</th><th>+ Overlap</th><th>Cut (mm)</th></tr>
-                </thead>
-                <tbody>
-                  {report.covering_cuts.map((c) => (
-                    <tr key={c.segment_id}>
-                      <td>S{c.segment_id}</td>
-                      <td style={c.library_part_id === null ? { color: "var(--warning)" } : undefined}>
-                        {c.library_part_id === null ? "none in library fits" : `${partNameAndNumber(library, c.library_part_id)}${c.suggested ? " (suggested)" : ""}`}
-                      </td>
-                      <td>{c.segment_length_mm.toFixed(0)}</td>
-                      <td>{c.legs_mm.toFixed(0)}</td>
-                      <td>{c.overlap_mm.toFixed(0)}</td>
-                      <td>{c.cut_length_mm.toFixed(0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
+interface PartsProps {
+  project: ProjectData;
+  library: Library;
+  report: CostReport;
+  numbers?: Map<number, number>;
+}
 
-          {report.connector_terminations.length > 0 && (
-            <section>
-              <h3>Connector boots</h3>
-              <table>
-                <thead>
-                  <tr><th>Connector</th><th>Suggested boot</th><th>Alternatives</th></tr>
-                </thead>
-                <tbody>
-                  {report.connector_terminations.map((c) => {
-                    const suggested = c.boot_options.find((b) => b.fits);
-                    const alternatives = c.boot_options.filter((b) => b.fits && b.library_part_id !== suggested?.library_part_id);
-                    return (
-                      <tr key={c.connector_instance_id}>
-                        <td>{connectorLabel(c.connector_instance_id)}</td>
-                        <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
-                        </td>
-                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
+function HeatShrink({ project, library, report, numbers }: PartsProps) {
+  return (
+    <>
+      <section>
+        <h3>Cut per segment</h3>
+        {report.covering_cuts.length === 0 && <p className="hint">No segment has wires yet.</p>}
+        <DataTable id="covering-cuts" columns={COVERING_COLUMNS}>
+          {report.covering_cuts.map((c) => (
+            <tr key={c.segment_id}>
+              <td>{segmentName(project, c.segment_id, numbers)}</td>
+              <td className={c.library_part_id === null ? "over-limit" : undefined}>
+                {c.library_part_id === null ? "none in library fits" : `${partNameAndNumber(library, c.library_part_id)}${c.suggested ? " (suggested)" : ""}`}
+              </td>
+              <td className="num">{c.segment_length_mm.toFixed(0)}</td>
+              <td className="num">{c.legs_mm.toFixed(0)}</td>
+              <td className="num">{c.overlap_mm.toFixed(0)}</td>
+              <td className="num">{c.cut_length_mm.toFixed(0)}</td>
+            </tr>
+          ))}
+        </DataTable>
+      </section>
+      <section>
+        <h3>Diameters and what fits</h3>
+        <DataTable id="diameters" columns={DIAMETER_COLUMNS}>
+          {report.segment_diameters.map((s) => (
+            <tr key={s.segment_id}>
+              <td>{segmentName(project, s.segment_id, numbers)}</td>
+              <td className="num">{s.bundle_diameter_mm.toFixed(2)}</td>
+              <td className="num">{s.final_diameter_mm.toFixed(2)}</td>
+              <Options library={library} options={s.covering_options} />
+            </tr>
+          ))}
+        </DataTable>
+      </section>
+    </>
+  );
+}
 
-          {report.breakout_terminations.some(isBoot) && (
-            <section>
-              <h3>Breakout boots</h3>
-              <table>
-                <thead>
-                  <tr><th>Breakout</th><th>Cable side</th><th>Suggested boot</th><th>Alternatives</th></tr>
-                </thead>
-                <tbody>
-                  {report.breakout_terminations.filter(isBoot).map((b) => {
-                    const suggested = b.boot_options.find((x) => x.fits);
-                    const alternatives = b.boot_options.filter((x) => x.fits && x.library_part_id !== suggested?.library_part_id);
-                    const segments = project!.nodes.find((n) => n.id === b.node_id)?.termination_segment_ids ?? [];
-                    return (
-                      <tr key={b.node_id}>
-                        <td>Node {b.node_id}</td>
-                        <td>{segments.length > 0 ? segments.map((id) => `S${id}`).join(", ") : "not chosen"}</td>
-                        <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
-                        </td>
-                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
-
-          {report.breakout_terminations.some((b) => !isBoot(b)) && (
-            <section>
-              <h3>Breakout T-molds</h3>
-              <table>
-                <thead>
-                  <tr><th>Breakout</th><th>Suggested T-mold</th><th>Leg fit (mm)</th><th>Alternatives</th></tr>
-                </thead>
-                <tbody>
-                  {report.breakout_terminations.filter((b) => !isBoot(b)).map((b) => {
-                    const suggested = b.t_mold_options.find((t) => t.fits);
-                    const alternatives = b.t_mold_options.filter((t) => t.fits && t.library_part_id !== suggested?.library_part_id);
-                    return (
-                      <tr key={b.node_id}>
-                        <td>Node {b.node_id}</td>
-                        <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? partNameAndNumber(library, suggested.library_part_id) : "none in library fits"}
-                        </td>
-                        <td>
-                          {suggested?.leg_fits.map((lf) => `S${lf.segment_id}: ${lf.diameter_mm.toFixed(2)}`).join(", ") ?? "—"}
-                        </td>
-                        <td>{alternatives.map((a) => partNameAndNumber(library, a.library_part_id)).join(", ") || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
-
-          {report.splice_output_gauges.length > 0 && (
-            <section>
-              <h3>Splice output gauge</h3>
-              <p className="hint">
-                Sección combinada de los cables que entran a cada splice, y el calibre más fino del catálogo de cables que la cubre.
-              </p>
-              <table>
-                <thead>
-                  <tr><th>Splice</th><th>Combined (mm²)</th><th>Suggested gauge</th><th>Alternatives</th></tr>
-                </thead>
-                <tbody>
-                  {report.splice_output_gauges.map((s) => {
-                    const suggested = s.options.find((o) => o.fits);
-                    const alternatives = s.options.filter((o) => o.fits && o.gauge !== suggested?.gauge);
-                    return (
-                      <tr key={s.splice_instance_id}>
-                        <td>{spliceLabel(s.splice_instance_id)}</td>
-                        <td>{s.combined_mm2.toFixed(2)}</td>
-                        <td style={!suggested ? { color: "var(--warning)" } : undefined}>
-                          {suggested ? suggested.gauge : "no catalog gauge covers it"}
-                        </td>
-                        <td>{alternatives.map((a) => a.gauge).join(", ") || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
-
-          <section>
-            <h3>Summary</h3>
-            <table>
-              <tbody>
-                <tr><td>Materials</td><td>${report.cost_summary.materials_usd.toFixed(2)}</td></tr>
-                <tr><td>Labor</td><td>${report.cost_summary.labor_usd.toFixed(2)}</td></tr>
-                <tr><td>Markup</td><td>${report.cost_summary.markup_usd.toFixed(2)}</td></tr>
-                <tr><td><strong>Total</strong></td><td><strong>${report.cost_summary.total_usd.toFixed(2)}</strong></td></tr>
-              </tbody>
-            </table>
-          </section>
-        </>
+function BootsAndMolds({ project, library, report, numbers }: PartsProps) {
+  /** Un breakout con boot recto; el resto de los que llegan acá llevan molde en T. */
+  const isBoot = (b: { node_id: number }) => project.nodes.find((n) => n.id === b.node_id)?.termination === "boot_straight";
+  const boots = report.breakout_terminations.filter(isBoot);
+  const molds = report.breakout_terminations.filter((b) => !isBoot(b));
+  if (report.connector_terminations.length + report.breakout_terminations.length === 0) {
+    return <p className="hint">No connector or breakout has a boot or a T-mold: set it in its termination (Connectors, Topology).</p>;
+  }
+  return (
+    <>
+      {report.connector_terminations.length > 0 && (
+        <section>
+          <h3>Connector boots</h3>
+          <DataTable id="connector-boots" columns={BOOT_COLUMNS.filter((c) => c.id !== "fit")}>
+            {report.connector_terminations.map((c) => {
+              const connector = project.connector_instances.find((x) => x.id === c.connector_instance_id);
+              return (
+                <tr key={c.connector_instance_id}>
+                  <td>{connector ? connectorName(connector) : `#${c.connector_instance_id}`}</td>
+                  <Options library={library} options={c.boot_options} />
+                </tr>
+              );
+            })}
+          </DataTable>
+        </section>
+      )}
+      {boots.length > 0 && (
+        <section>
+          <h3>Breakout boots</h3>
+          <DataTable id="breakout-boots" columns={BOOT_COLUMNS}>
+            {boots.map((b) => {
+              const segments = project.nodes.find((n) => n.id === b.node_id)?.termination_segment_ids ?? [];
+              return (
+                <tr key={b.node_id}>
+                  <td>{nodeName(project, b.node_id, numbers)}</td>
+                  <Options library={library} options={b.boot_options} between={<td>{segments.map((id) => segmentName(project, id, numbers)).join(", ") || "not chosen"}</td>} />
+                </tr>
+              );
+            })}
+          </DataTable>
+        </section>
+      )}
+      {molds.length > 0 && (
+        <section>
+          <h3>Breakout T-molds</h3>
+          <DataTable id="breakout-molds" columns={BOOT_COLUMNS}>
+            {molds.map((b) => (
+              <tr key={b.node_id}>
+                <td>{nodeName(project, b.node_id, numbers)}</td>
+                <Options
+                  library={library}
+                  options={b.t_mold_options}
+                  between={<td>{b.t_mold_options.find((t) => t.fits)?.leg_fits.map((leg) => `${segmentName(project, leg.segment_id, numbers)} Ø${leg.diameter_mm.toFixed(2)}`).join(", ") ?? "—"}</td>}
+                />
+              </tr>
+            ))}
+          </DataTable>
+        </section>
       )}
     </>
+  );
+}
+
+function SpliceGauges({ project, report }: { project: ProjectData; report: CostReport }) {
+  if (report.splice_output_gauges.length === 0) return <p className="hint">The harness has no splices with wires.</p>;
+  return (
+    <section>
+      <p className="hint hint-line">The section of the wires that go into each splice, added up, and the finest gauge in the library that covers it.</p>
+      <DataTable id="splice-gauges" columns={GAUGE_COLUMNS}>
+        {report.splice_output_gauges.map((s) => {
+          const splice = project.splice_instances.find((x) => x.id === s.splice_instance_id);
+          const [suggested, ...others] = s.options.filter((o) => o.fits);
+          return (
+            <tr key={s.splice_instance_id}>
+              <td>{splice ? spliceName(splice) : `#${s.splice_instance_id}`}</td>
+              <td className="num">{s.combined_mm2.toFixed(2)}</td>
+              <td className={suggested ? undefined : "over-limit"}>{suggested?.gauge ?? "no gauge in the library covers it"}</td>
+              <td>{others.map((o) => o.gauge).join(", ") || "—"}</td>
+            </tr>
+          );
+        })}
+      </DataTable>
+    </section>
   );
 }
