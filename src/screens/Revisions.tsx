@@ -190,9 +190,9 @@ export default function Revisions({ project, library, filePath, unsaved, flushPr
       <section>
         <h3>Freeze a revision</h3>
         {!hasFile ? (
-          <p className="hint">Save the harness to a file first (Topology → Save): its revisions are kept inside it.</p>
+          <p className="hint">Save the harness to a file first (Ctrl+S): its revisions are kept inside it.</p>
         ) : (
-          <div className="rv-freeze">
+          <div className="rv-freeze" data-draft>
             <label>
               <span className="field-label">Revision</span>
               <input value={shownLabel} onChange={(e) => setLabel(e.currentTarget.value)} size={6} aria-invalid={taken} />

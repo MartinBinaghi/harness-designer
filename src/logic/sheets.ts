@@ -259,7 +259,7 @@ export function coveringRows(project: ProjectData, library: Library, cuts: Cover
 }
 
 /**
- * Lo que va en las puntas: boots de los conectores, moldes en T de los
+ * Lo que va en las puntas: boots (conector o breakout), moldes en T de los
  * breakouts y las piezas de termo con adhesivo (conector o breakout).
  */
 export function terminationRows(project: ProjectData, library: Library): [where: string, what: string, part: string][] {
@@ -279,6 +279,7 @@ export function terminationRows(project: ProjectData, library: Library): [where:
   }
   for (const n of project.nodes) {
     if (n.termination === "t_mold") rows.push([nodeName(project, n.id), "T-mold", part(n.termination_library_part_id)]);
+    if (n.termination === "boot_straight") rows.push([nodeName(project, n.id), "Straight boot", part(n.termination_library_part_id)]);
     if (n.termination === "adhesive_heatshrink") rows.push([nodeName(project, n.id), "Adhesive heat-shrink", adhesive(n.termination_library_part_id, n.adhesive_heatshrink_length_mm ?? null)]);
   }
   return rows;
@@ -417,18 +418,28 @@ const INSULATION: Record<string, string> = {
 /** Palabras que el navegador acepta donde va un color, pero que no son uno. */
 const NOT_A_COLOR = new Set(["currentcolor", "inherit", "initial", "unset", "revert", "revert-layer"]);
 
-/** El color con que se dibuja un cable: el de base si es de dos, y un gris si no tiene o no se entiende. */
-export function insulationColor(color: string | null): string {
-  const base = wireColors(color)[0]?.toLowerCase() ?? "";
-  const hex = /^#?([0-9a-f]{6})$/.exec(base)?.[1];
-  // El color es texto libre ("violeta", "light blue"): lo que no es un color que se pueda dibujar va en gris, no sin trazo.
-  const drawable = hex ? `#${hex}` : base && !NOT_A_COLOR.has(base) && globalThis.CSS?.supports("color", base) ? base : null;
-  return INSULATION[base] ?? drawable ?? "#9aa3ad";
+const UNKNOWN_TONE = "#9aa3ad";
+
+/**
+ * Los tonos con que se dibuja un cable (el de base y el de la raya), en todas las
+ * pantallas y hojas; ninguno si no tiene color cargado. El color es texto libre
+ * ("violeta", "light blue"): lo que no es un color que se pueda dibujar va en gris.
+ */
+export function insulationTones(color: string | null): string[] {
+  return wireColors(color).map((word) => {
+    const name = word.toLowerCase();
+    const hex = /^#?([0-9a-f]{6})$/.exec(name)?.[1];
+    const drawable = hex ? `#${hex}` : !NOT_A_COLOR.has(name) && globalThis.CSS?.supports("color", name) ? name : null;
+    return INSULATION[name] ?? drawable ?? UNKNOWN_TONE;
+  });
 }
+
+/** El tono de base de un cable, y un gris si no tiene color. */
+export const insulationColor = (color: string | null): string => insulationTones(color)[0] ?? UNKNOWN_TONE;
 
 /** Fondo de la muestra de color: un color lleno, o los dos en diagonal. */
 export function swatchBackground(color: string | null): string {
-  const [base, stripe] = wireColors(color);
+  const [base, stripe] = insulationTones(color);
   return stripe ? `linear-gradient(135deg, ${base} 50%, ${stripe} 50%)` : base || "transparent";
 }
 

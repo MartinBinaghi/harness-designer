@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { PartNaming } from "../../logic/libraryEdit";
+import { NumberInput } from "../../components/NumberInput";
+import type { PartListKey, PartNaming } from "../../logic/libraryEdit";
 import { partName, partNumberBeside, type Library, type Part } from "../../model/library";
 
 /** Piezas comunes de las pestañas de la biblioteca. */
@@ -37,6 +38,7 @@ export function NewPart({ what, library, setLibrary, make, onAdded }: {
   return (
     <form
       className="new-part"
+      data-draft
       onSubmit={(e) => {
         e.preventDefault();
         add();
@@ -73,7 +75,7 @@ export function FilterBar({ add, search, setSearch, placeholder, count, total, c
   return (
     <div className="toolbar">
       {add}
-      <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder={placeholder} style={{ width: "16em" }} />
+      <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder={placeholder} style={{ width: "16em" }} />
       {children}
       <span className="status">{count} of {total}</span>
     </div>
@@ -107,12 +109,7 @@ export function PartFields({ part, onChange }: { part: Part; onChange: (patch: P
       <td><input value={part.part_number} onChange={(e) => onChange({ part_number: e.currentTarget.value })} placeholder="part number" aria-label="Part number" /></td>
       <td><input value={part.manufacturer ?? ""} onChange={(e) => onChange({ manufacturer: e.currentTarget.value || null })} placeholder="manufacturer" /></td>
       <td>
-        <input
-          type="number"
-          value={part.price_usd ?? ""}
-          onChange={(e) => onChange({ price_usd: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
-          placeholder="USD"
-        />
+        <NumberInput nullable value={part.price_usd} placeholder="USD" onCommit={(v) => onChange({ price_usd: v })} />
       </td>
     </>
   );
@@ -122,6 +119,6 @@ export interface TabProps {
   library: Library;
   setLibrary: (l: Library) => void;
   partById: (partId: number) => Part | undefined;
+  /** Borra una parte; si alguien la usa, pregunta antes. `false` = no se borró. */
+  deletePart: (subtypeKey: PartListKey, partId: number) => Promise<boolean>;
 }
-
-export const numberOrNull = (text: string) => (text === "" ? null : Number(text));

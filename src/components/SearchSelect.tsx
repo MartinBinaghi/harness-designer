@@ -69,6 +69,7 @@ export function SearchSelect<T extends string | number>({ value, options, onChan
         ref={input}
         className={`search-select ${className ?? ""}`}
         role="combobox"
+        data-draft={query !== null || undefined}
         aria-expanded={open}
         aria-autocomplete="list"
         value={query ?? current?.label ?? (value !== null ? (missing ?? `${value} (missing)`) : "")}

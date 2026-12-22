@@ -88,6 +88,7 @@ export function NodeDialog({ project, setProject, library, report, destinations,
     body = (
       <form
         className="dg-dialog-form"
+        data-draft
         onSubmit={(e) => {
           e.preventDefault();
           if (choice) onAssign(choice.partId, name.trim(), choice.deviceConnectorId);

@@ -6,7 +6,7 @@ import { TrashIcon } from "../components/icons";
 import { swatchBackground } from "../logic/sheets";
 import { BLANK_END, deleteWire, endChoices, endLabel, newWire, parseEnd, setWireType, wireCategoryPatch } from "../logic/projectEdit";
 import { GoesToInput } from "../components/GoesToInput";
-import { OptionalNumberInput } from "../components/OptionalNumberInput";
+import { NumberInput } from "../components/NumberInput";
 import { formatVolts } from "../logic/electrical";
 import { connectorName, endId, spliceName } from "../logic/names";
 
@@ -142,7 +142,7 @@ export default function Wires({ project, setProject, library, selection, onSelec
   return (
     <>
       <div className="toolbar">
-        <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search id, name, color, endpoint…" style={{ width: "16em" }} />
+        <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search id, name, color, endpoint…" style={{ width: "16em" }} />
         <select value={connectorFilter} onChange={(e) => setConnectorFilter(e.currentTarget.value)}>
           <option value="">All connectors</option>
           {[...project.connector_instances]
@@ -199,10 +199,10 @@ export default function Wires({ project, setProject, library, selection, onSelec
               <td>{endInput(wire, "end_a")}</td>
               <td>{endInput(wire, "end_b")}</td>
               <td>
-                <OptionalNumberInput value={wire.load_current_a} {...loadHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
+                <NumberInput nullable width="5em" value={wire.load_current_a} {...loadHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { load_current_a: v })} />
               </td>
               <td>
-                <OptionalNumberInput value={wire.protection_current_a} positive {...protectionHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
+                <NumberInput nullable width="5em" value={wire.protection_current_a} positive {...protectionHint(electricalOf.get(wire.id))} onCommit={(v) => update(wire.id, { protection_current_a: v })} />
               </td>
               <td className={(electricalOf.get(wire.id)?.circuit_drop_v ?? 0) > limit ? "over-limit" : undefined}>
                 {formatVolts(electricalOf.get(wire.id)?.circuit_drop_v ?? null)}

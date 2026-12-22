@@ -11,13 +11,18 @@ fn awg_to_mm2(awg: f64) -> f64 {
     std::f64::consts::PI / 4.0 * diameter_mm * diameter_mm
 }
 
-/// Parsea un calibre en texto libre ("22 AWG", "22", "0.5mm²", "0.5 mm2") a
+/// Parsea un calibre en texto libre ("22 AWG", "AWG 22", "22", "0.5mm²", "0,5 mm2") a
 /// mm² de sección, para poder comparar distintas notaciones entre sí.
 /// Devuelve `None` si no se puede interpretar (no se valida lo que no se
 /// puede parsear). Admite los calibres gruesos de cable de batería en ambas
 /// notaciones: "0000" o "4/0" (= AWG −3), "00" o "2/0" (= AWG −1).
 pub fn gauge_to_mm2(text: &str) -> Option<f64> {
-    let lower = text.trim().to_lowercase();
+    // La coma decimal es la de acá: sin esto, "0,5 mm²" se leía como 0.
+    let lower = text.trim().to_lowercase().replace(',', ".");
+    let lower = lower
+        .trim_start_matches("awg")
+        .trim_start_matches('#')
+        .trim_start();
     let digits: String = lower
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '.')
@@ -54,6 +59,15 @@ mod tests {
     fn parses_mm2_directly() {
         assert!((gauge_to_mm2("0.5mm²").unwrap() - 0.5).abs() < 1e-9);
         assert!((gauge_to_mm2("1.5 mm2").unwrap() - 1.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_decimal_comma_and_awg_in_front_read_the_same() {
+        assert_eq!(gauge_to_mm2("0,5 mm²"), gauge_to_mm2("0.5 mm²"));
+        assert_eq!(gauge_to_mm2("1,5mm2"), Some(1.5));
+        for text in ["AWG 22", "awg22", "#22"] {
+            assert_eq!(gauge_to_mm2(text), gauge_to_mm2("22 AWG"), "{text}");
+        }
     }
 
     #[test]

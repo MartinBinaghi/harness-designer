@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CostReport, ElectricalReport, RouteLeg, WireCutLength, WireElectrical } from "../model/calc";
+import { NumberInput, type NumberInputProps } from "../components/NumberInput";
 import { swatchBackground } from "../logic/sheets";
 import { changeConnectorPart, connectFromPin, endLabel, nextCableShortId, nextId, patchItem, setCavitySource, setLeavesBackward, setWireCable, setWireType, usedCavities, wireCategoryPatch } from "../logic/projectEdit";
 import type { ComponentInstance, ConnectorInstance, Finding, Node, ProjectData, Selection, SpliceInstance, WireEnd, WireInstance } from "../model/project";
@@ -29,8 +30,6 @@ const CONNECTOR_TERMINATIONS: Record<string, string> = {
   none: "None",
 };
 
-const numOrNull = (v: string) => (v === "" ? null : Number(v));
-
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="inspector-field">
@@ -57,44 +56,11 @@ function Info({ text }: { text: string }) {
   );
 }
 
-/**
- * Número: confirma con Enter o al salir del campo (un solo paso de undo), Esc
- * vuelve al valor guardado. `nullable` permite dejarlo vacío (= valor por
- * defecto); si no, un vacío o un valor fuera de rango se descarta. `positive`:
- * tiene que ser mayor que cero (no alcanza con `min = 0`). `placeholder`, solo
- * algo corto que entre en el campo ("default", un valor deducido); la
- * explicación va en `info`.
- */
-function NumberInput({ value, onCommit, unit, nullable, placeholder, info, min = 0, positive = false }: {
-  value: number | null;
-  onCommit: (v: number | null) => void;
-  unit?: string;
-  nullable?: boolean;
-  placeholder?: string;
-  info?: string;
-  min?: number;
-  positive?: boolean;
-}) {
-  const commit = (text: string) => {
-    const next = numOrNull(text);
-    if (next === null ? !nullable : !(next >= min) || (positive && next <= 0)) return;
-    if (next !== value) onCommit(next);
-  };
+/** Un campo numérico con su unidad y, si hace falta, su explicación (en `info`: adentro solo entra algo corto). */
+function NumberField({ unit, info, ...input }: NumberInputProps & { unit?: string; info?: string }) {
   return (
     <span className="inspector-input-row">
-      <input
-        key={value ?? "empty"}
-        className="inspector-input"
-        type="number"
-        min={min}
-        defaultValue={value ?? ""}
-        placeholder={placeholder}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit(e.currentTarget.value);
-          if (e.key === "Escape") e.currentTarget.value = value === null ? "" : String(value);
-        }}
-      />
+      <NumberInput {...input} className="inspector-input" />
       {unit}
       {info && <Info text={info} />}
     </span>
@@ -320,7 +286,7 @@ function LocationFields({ project, item, nodeOptions, set }: {
             />
           </Field>
           <Field label="Distance">
-            <NumberInput value={item.offset_from_end_mm} unit="mm" onCommit={(v) => v !== null && set({ offset_from_end_mm: v })} />
+            <NumberField value={item.offset_from_end_mm ?? 0} unit="mm" onCommit={(v) => set({ offset_from_end_mm: v })} />
           </Field>
           {seg && (
             <Field label="From node">
@@ -392,18 +358,18 @@ export default function Inspector({ project, setProject, library, selection, onS
             onChange={(v) => set({ main_connector_instance_id: v })}
           />
         </Field>
-        <Field label="Cut margin"><NumberInput value={p.default_cut_margin_pct} unit="%" onCommit={(v) => v !== null && set({ default_cut_margin_pct: v })} /></Field>
-        <Field label="Twist pitch"><NumberInput value={p.default_twist_pitch_factor} unit="× bundle Ø" onCommit={(v) => v !== null && set({ default_twist_pitch_factor: v })} /></Field>
-        <Field label="Fill factor"><NumberInput value={p.fill_factor} onCommit={(v) => v !== null && v > 0 && v <= 1 && set({ fill_factor: v })} /></Field>
-        <Field label="Labor"><NumberInput value={p.labor_hours} unit="h" onCommit={(v) => v !== null && set({ labor_hours: v })} /></Field>
-        <Field label="Labor rate"><NumberInput value={p.labor_rate_usd} unit="USD/h" onCommit={(v) => v !== null && set({ labor_rate_usd: v })} /></Field>
-        <Field label="Markup"><NumberInput value={p.markup_pct} unit="%" onCommit={(v) => v !== null && set({ markup_pct: v })} /></Field>
+        <Field label="Cut margin"><NumberField value={p.default_cut_margin_pct} unit="%" onCommit={(v) => set({ default_cut_margin_pct: v })} /></Field>
+        <Field label="Twist pitch"><NumberField value={p.default_twist_pitch_factor} unit="× bundle Ø" onCommit={(v) => set({ default_twist_pitch_factor: v })} /></Field>
+        <Field label="Fill factor"><NumberField value={p.fill_factor} positive max={1} onCommit={(v) => set({ fill_factor: v })} /></Field>
+        <Field label="Labor"><NumberField value={p.labor_hours} unit="h" onCommit={(v) => set({ labor_hours: v })} /></Field>
+        <Field label="Labor rate"><NumberField value={p.labor_rate_usd} unit="USD/h" onCommit={(v) => set({ labor_rate_usd: v })} /></Field>
+        <Field label="Markup"><NumberField value={p.markup_pct} unit="%" onCommit={(v) => set({ markup_pct: v })} /></Field>
         <Field label="Max. voltage drop">
-          <NumberInput value={p.voltage_drop_limit_v} positive unit="V" onCommit={(v) => v !== null && set({ voltage_drop_limit_v: v })} />
+          <NumberField value={p.voltage_drop_limit_v} positive unit="V" onCommit={(v) => set({ voltage_drop_limit_v: v })} />
           <span className="hint">From the source to each load. 0.5 V is what FAA AC 43.13-1B allows on 14 V with a continuous load.</span>
         </Field>
         <Field label="Ambient">
-          <NumberInput value={p.ambient_temperature_c} min={-40} unit="°C" onCommit={(v) => v !== null && set({ ambient_temperature_c: v })} />
+          <NumberField value={p.ambient_temperature_c} min={-40} unit="°C" onCommit={(v) => set({ ambient_temperature_c: v })} />
           <span className="hint">Air around the harness in use, for the capacity of its wires. 70 °C is what FAA AC 43.13-1B assumes; raise it for a harness that runs hotter.</span>
         </Field>
         <Field label="Materials cost">
@@ -415,7 +381,7 @@ export default function Inspector({ project, setProject, library, selection, onS
         </Field>
         {categories.map((cat) => (
           <Field key={cat} label={`Spare · ${cat}`}>
-            <NumberInput
+            <NumberField
               value={p.spare_pcts[cat] ?? null}
               nullable
               unit="%"
@@ -515,7 +481,7 @@ export default function Inspector({ project, setProject, library, selection, onS
               </Field>
               {/* Va sobre los termos que llegan al breakout: solo suma al BOM y al costo. */}
               <Field label="Piece length">
-                <NumberInput value={node.adhesive_heatshrink_length_mm} nullable unit="mm" info="Length of the adhesive heat-shrink piece over the breakout. It goes over the coverings that reach it, so it only counts for the BOM and the cost." onCommit={(v) => set({ adhesive_heatshrink_length_mm: v })} />
+                <NumberField value={node.adhesive_heatshrink_length_mm} nullable unit="mm" info="Length of the adhesive heat-shrink piece over the breakout. It goes over the coverings that reach it, so it only counts for the BOM and the cost." onCommit={(v) => set({ adhesive_heatshrink_length_mm: v })} />
               </Field>
             </>
           )}
@@ -536,11 +502,11 @@ export default function Inspector({ project, setProject, library, selection, onS
             <Select value={seg.node_b_id} options={nodeOptions} onChange={(v) => v !== null && set({ node_b_id: v })} />
           </Field>
           <Field label="Length">
-            <NumberInput value={seg.length_mm} min={1} unit="mm" onCommit={(v) => v !== null && set({ length_mm: v })} />
+            <NumberField value={seg.length_mm} min={1} unit="mm" onCommit={(v) => set({ length_mm: v })} />
           </Field>
           <Field label="Diameter"><SegmentDiameter library={library} segmentId={seg.id} report={report} /></Field>
           <Field label="Twist pitch">
-            <NumberInput value={seg.twist_pitch_mm} nullable min={1} unit="mm" placeholder="default" info="Empty: the project's twist pitch, a multiple of the bundle diameter." onCommit={(v) => set({ twist_pitch_mm: v })} />
+            <NumberField value={seg.twist_pitch_mm} nullable min={1} unit="mm" placeholder="default" info="Empty: the project's twist pitch, a multiple of the bundle diameter." onCommit={(v) => set({ twist_pitch_mm: v })} />
           </Field>
           <Field label="Covering">
             <PartSelect className="inspector-input inspector-input-wide" library={library} defs={library.covering_defs} value={seg.covering_library_part_id} empty="—" onChange={(v) => set({ covering_library_part_id: v })} />
@@ -739,16 +705,16 @@ export default function Inspector({ project, setProject, library, selection, onS
           <Field label="To"><EndEditor end={w.end_b} project={project} onChange={(end) => setEnd("end_b", end)} /></Field>
           <Field label="Length"><WireLength wire={w} report={report} projectRevision={projectRevision} /></Field>
           <Field label="Cut length by hand">
-            <NumberInput value={w.manual_length_mm} nullable unit="mm" placeholder="auto" info="Empty: the cut length from the route. A length set here is the cut length as it is: no margin, and it works even without a route." onCommit={(v) => set({ manual_length_mm: v })} />
+            <NumberField value={w.manual_length_mm} nullable unit="mm" placeholder="auto" info="Empty: the cut length from the route. A length set here is the cut length as it is: no margin, and it works even without a route." onCommit={(v) => set({ manual_length_mm: v })} />
           </Field>
           <Field label="Cut margin">
-            <NumberInput value={w.manual_cut_margin_pct} nullable unit="%" placeholder="default" info="Empty: the margin of its wire type or, without one, the project's." onCommit={(v) => set({ manual_cut_margin_pct: v })} />
+            <NumberField value={w.manual_cut_margin_pct} nullable unit="%" placeholder="default" info="Empty: the margin of its wire type or, without one, the project's." onCommit={(v) => set({ manual_cut_margin_pct: v })} />
           </Field>
           <Field label="Load">
-            <NumberInput value={w.load_current_a} nullable unit="A" {...wireLoadHint(project, electrical, w.id)} onCommit={(v) => set({ load_current_a: v })} />
+            <NumberField value={w.load_current_a} nullable unit="A" {...wireLoadHint(project, electrical, w.id)} onCommit={(v) => set({ load_current_a: v })} />
           </Field>
           <Field label="Protection">
-            <NumberInput value={w.protection_current_a} nullable positive unit="A" {...wireProtectionHint(electrical, w.id)} onCommit={(v) => set({ protection_current_a: v })} />
+            <NumberField value={w.protection_current_a} nullable positive unit="A" {...wireProtectionHint(electrical, w.id)} onCommit={(v) => set({ protection_current_a: v })} />
           </Field>
           <Field label="Source"><WireSource project={project} wire={w} setProject={setProject} /></Field>
           <Field label="Electrical"><WireElectricalInfo project={project} library={library} wireId={w.id} electrical={electrical} /></Field>

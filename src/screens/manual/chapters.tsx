@@ -60,7 +60,7 @@ export const chapters: Chapter[] = [
         <h3>Cuatro cosas que conviene saber</h3>
         <ol>
           <li>
-            <strong>El arnés se guarda a mano</strong>, con el disquete de <U>Topology</U>. Un punto (•) al lado de su nombre, abajo, quiere decir que hay cambios
+            <strong>El arnés se guarda a mano</strong>, con el disquete de arriba a la derecha o con <kbd>Ctrl</kbd>+<kbd>S</kbd>. Un punto (•) al lado de su nombre, abajo, quiere decir que hay cambios
             sin guardar. La biblioteca de partes, en cambio, se guarda sola.
           </li>
           <li>
@@ -131,7 +131,7 @@ export const chapters: Chapter[] = [
             <strong>Imprimir.</strong> En <U>Print</U> están la lista de corte, los pinouts y la hoja de armado (capítulo 10).
           </li>
         </ol>
-        <Note>Guardá seguido, con el disquete de Topology. Ctrl+S no guarda.</Note>
+        <Note>Guardá seguido: Ctrl+S, en cualquier pestaña.</Note>
       </>
     ),
   },
@@ -200,6 +200,10 @@ export const chapters: Chapter[] = [
           Las partes estándar (Deutsch DT/DTM/DTP, Superseal, cable M22759/32, termo Raychem…) <strong>llegan solas</strong>: si una actualización trae partes
           nuevas, al abrir el programa se suman y abajo aparece cuáles. Si no se quieren, <kbd>Ctrl</kbd>+<kbd>Z</kbd> en <U>Library</U>. Una parte estándar
           que se borró no vuelve sola; <U>Add standard parts</U> trae todas las que falten y completa datos vacíos de las que ya están.
+        </p>
+        <p>
+          Al borrar una parte que usa el arnés abierto, el programa dice quién la usa y pregunta. Si se borra igual, el arnés queda sin sus datos: se deshace
+          con <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
         </p>
       </>
     ),
@@ -429,6 +433,7 @@ export const chapters: Chapter[] = [
         <table>
           <thead><tr><th>Si dice…</th><th>Quiere decir</th></tr></thead>
           <tbody>
+            <tr><td><U>Parts not in the library</U></td><td>El arnés usa partes que la biblioteca abierta no tiene: se borraron, o es otra biblioteca. Sus medidas y costos no están.</td></tr>
             <tr><td><U>Pending connectors</U></td><td>Ese conector sigue marcado como pendiente. Al terminarlo, <U>Status</U> en <U>Complete</U>.</td></tr>
             <tr><td><U>Wire gauge vs contact</U></td><td>El cable es muy grueso o muy fino para el contacto.</td></tr>
             <tr><td><U>Wired cavities without contact</U></td><td>Al conector le falta el contacto en la biblioteca.</td></tr>
@@ -530,11 +535,15 @@ export const chapters: Chapter[] = [
           <li>
             <strong>Si el programa se cierra de golpe</strong>, al volver a abrirlo ofrece recuperar lo que no se había guardado (<U>Recover</U>).
           </li>
+          <li>
+            <strong>Si otra computadora cambió el mismo archivo</strong> mientras estaba abierto (una carpeta compartida o sincronizada), al guardar el programa avisa y
+            pregunta antes de pisarlo. Para quedarse con las dos versiones: <U>Cancel</U> y <U>Save as…</U>
+          </li>
         </ul>
         <h3>Llevar un arnés a otra computadora</h3>
         <Note>
-          El archivo del arnés no lleva las partes adentro: las busca en la biblioteca. Con otra biblioteca puede mostrar piezas equivocadas, sin avisar. Hay que
-          llevar los dos archivos: el del arnés y library.db.
+          El archivo del arnés no lleva las partes adentro: las busca en la biblioteca. Con otra biblioteca puede mostrar piezas equivocadas: <U>Checks</U> avisa solo las
+          que faltan. Hay que llevar los dos archivos: el del arnés y library.db.
         </Note>
         <p>
           En la otra computadora, la biblioteca que se llevó se abre con el botón de la carpeta, en <U>Library</U>. No hay que copiarla encima de la que ya estaba:
@@ -590,8 +599,9 @@ export const chapters: Chapter[] = [
     body: (
       <table>
         <tbody>
-          <tr><th><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>Deshacer (en <U>Library</U>, lo de la biblioteca; en las demás pestañas, lo del arnés)</td></tr>
-          <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></th><td>Rehacer</td></tr>
+          <tr><th><kbd>Ctrl</kbd>+<kbd>S</kbd></th><td>Guardar el arnés, desde cualquier pestaña</td></tr>
+          <tr><th><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>Deshacer (en <U>Library</U>, lo de la biblioteca; en las demás pestañas, lo del arnés; en un campo a medio escribir o un buscador, lo escrito)</td></tr>
+          <tr><th><kbd>Ctrl</kbd>+<kbd>Y</kbd></th><td>Rehacer (también <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>)</td></tr>
           <tr><th><kbd>Enter</kbd></th><td>Confirmar lo escrito</td></tr>
           <tr><th><kbd>Esc</kbd></th><td>Volver a lo que estaba, en un destino o un largo</td></tr>
           <tr><th><kbd>Supr</kbd></th><td>Borrar el tramo o el nodo elegido, en <U>Diagram</U></td></tr>

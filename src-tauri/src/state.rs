@@ -15,6 +15,7 @@ use crate::model::{
     library::Library,
     project::{Hidden, ProjectData},
 };
+use crate::open_file::OpenFile;
 use crate::topology::PinDestinations;
 use crate::undo::History;
 
@@ -39,10 +40,10 @@ pub struct AppState {
     pub library: Mutex<History<Library>>,
     /// Archivo de la biblioteca abierta: cada cambio se guarda ahí solo
     /// (autoguardado). `None` mientras no hay archivo.
-    pub library_path: Mutex<Option<String>>,
+    pub library_file: Mutex<Option<OpenFile>>,
     /// Archivo del proyecto abierto (al abrir o guardar), para que una recarga
     /// de la ventana lo recupere junto con el proyecto.
-    pub project_path: Mutex<Option<String>>,
+    pub project_file: Mutex<Option<OpenFile>>,
     /// Último cálculo, con las revisiones (proyecto, biblioteca) de las que
     /// sale: pedirlo de nuevo sin cambios no recalcula nada.
     pub calc: Mutex<Option<((u64, u64), CalcResults)>>,
@@ -57,11 +58,25 @@ impl Default for AppState {
         Self {
             project: Mutex::new(None),
             library: Mutex::new(History::new(Library::default())),
-            library_path: Mutex::new(None),
-            project_path: Mutex::new(None),
+            library_file: Mutex::new(None),
+            project_file: Mutex::new(None),
             calc: Mutex::new(None),
             library_in_sync: Mutex::new(false),
         }
+    }
+}
+
+impl AppState {
+    /// La ruta del arnés abierto, si ya tiene archivo.
+    pub fn project_path(&self) -> Option<String> {
+        let file = self.project_file.lock().unwrap();
+        file.as_ref().map(|f| f.path().to_string())
+    }
+
+    /// La ruta de la biblioteca abierta.
+    pub fn library_path(&self) -> Option<String> {
+        let file = self.library_file.lock().unwrap();
+        file.as_ref().map(|f| f.path().to_string())
     }
 }
 

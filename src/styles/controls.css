@@ -189,6 +189,11 @@ table select {
   font-size: inherit;
 }
 
+/* Un número se tiene que leer entero: en una tabla apretada, el diámetro "1,26" se veía "1,". */
+table input[type="number"] {
+  min-width: 4.5em;
+}
+
 /* Flecha propia, chica y anclada al borde derecho de la celda (no al final
    del texto) para que quede alineada entre filas sin importar el largo del
    valor — a diferencia de la flecha nativa del sistema operativo que se

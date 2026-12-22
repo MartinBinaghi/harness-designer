@@ -185,6 +185,7 @@ export default function Checks({ project, setProject, library, findings, selecti
       {accepting && (
         <form
           className="accept-form"
+          data-draft
           onSubmit={(e) => {
             e.preventDefault();
             confirmAccepting();

@@ -110,7 +110,7 @@ pub fn start(app: AppHandle) {
             };
             if let Some((revision, project)) = snapshot {
                 let recovery = Recovery {
-                    path: state.project_path.lock().unwrap().clone(),
+                    path: state.project_path(),
                     saved_at_ms: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis() as u64),

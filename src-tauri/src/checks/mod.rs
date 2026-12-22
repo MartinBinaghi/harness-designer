@@ -5,6 +5,7 @@ mod coverings;
 mod electrical;
 mod loops;
 mod names;
+mod parts;
 mod splices;
 #[cfg(test)]
 mod test_fixtures;
@@ -29,6 +30,7 @@ use names::{
     check_missing_signal_types, check_mistyped_names, check_repeated_names,
     check_wires_without_name,
 };
+use parts::check_parts_in_library;
 use splices::{
     check_gauge_within_splice_range, check_placement_on_segment, check_splices_within_capacity,
 };
@@ -122,7 +124,11 @@ pub fn run_checks(data: &ProjectData, library: &Library) -> Vec<Finding> {
 /// Checks del arnés como se arma (`built`, sin lo oculto: ver
 /// `model/project/built.rs`). Las referencias colgadas se buscan en el proyecto
 /// entero (`full`), que es el que se guarda: una en algo oculto igual impide guardar.
-pub fn run_checks_as_built(full: &ProjectData, built: &ProjectData, library: &Library) -> Vec<Finding> {
+pub fn run_checks_as_built(
+    full: &ProjectData,
+    built: &ProjectData,
+    library: &Library,
+) -> Vec<Finding> {
     use crate::model::project::DanglingItem;
     // Los extremos de cable rotos ya los informa check_wires_have_valid_endpoints.
     let broken: Vec<Finding> = crate::model::project::dangling_references(full)
@@ -146,6 +152,10 @@ pub fn run_checks_as_built(full: &ProjectData, built: &ProjectData, library: &Li
     let data = built;
     let groups: Vec<(&str, Vec<Finding>)> = vec![
         (BROKEN_REFERENCES, broken),
+        (
+            "Parts not in the library",
+            check_parts_in_library(data, library),
+        ),
         ("Topology loops", check_topology_has_no_loops(data)),
         ("Wire ends", check_wires_have_valid_endpoints(data)),
         ("Bought cables", check_bought_cables(data, library)),

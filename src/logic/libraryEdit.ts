@@ -36,11 +36,16 @@ export function addPart<K extends keyof Library>(
   };
 }
 
-export function removePart<K extends keyof Library>(library: Library, subtypeKey: K, partId: number): Library {
+/** Las listas de la biblioteca que son de partes (todas menos `parts`, los tipos de señal y la base recibida). */
+export type PartListKey = Exclude<keyof Library, "parts" | "signal_types" | "base_parts_received">;
+
+/** Saca una parte. Un conector que era su contraparte queda sin ninguna. */
+export function removePart(source: Library, subtypeKey: PartListKey, partId: number): Library {
+  const library = subtypeKey === "connector_defs" ? setCounterpart(source, partId, null) : source;
   return {
     ...library,
     parts: library.parts.filter((p) => p.id !== partId),
-    [subtypeKey]: (library[subtypeKey] as { part_id: number }[]).filter((s) => s.part_id !== partId) as Library[K],
+    [subtypeKey]: (library[subtypeKey] as { part_id: number }[]).filter((s) => s.part_id !== partId),
   };
 }
 

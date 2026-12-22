@@ -199,8 +199,10 @@ Object.assign(globalThis, { CSS: { supports: () => true } });
 assert.equal(insulationColor("beige"), "beige");
 assert.match(insulationColor("Transparent"), /^#/);
 assert.equal(insulationColor("inherit"), insulationColor(null));
-assert.equal(swatchBackground("red"), "red");
-assert.equal(swatchBackground("orange/white"), "linear-gradient(135deg, orange 50%, white 50%)");
+// La muestra de las tablas, con el mismo tono que el dibujo (el "violet" del navegador se ve rosa).
+assert.equal(swatchBackground("violet"), insulationColor("violet"));
+assert.equal(swatchBackground("orange/white"), `linear-gradient(135deg, ${insulationColor("orange")} 50%, ${insulationColor("white")} 50%)`);
+assert.equal(swatchBackground(null), "transparent");
 assert.equal(colorWord(null), "—");
 assert.equal(cutListRows(project, library, cuts, [], "pin").find((r) => r.id === "W001")!.color, "red");
 
@@ -251,6 +253,9 @@ assert.deepEqual(connectorHeatShrink(withSegments, covLib, 1, diameters), ["none
   assert.deepEqual(cov.map((r) => [r.between, r.size, r.part, r.cutMm]), [["Breakout 9 – MAP", '1/4"', "DR-25-1/4", 385]]);
   // La pieza con adhesivo lleva el largo de su ConnectorDef (varía según el conector).
   assert.deepEqual(terminationRows(p, lib), [["MAP", "90° boot", "not chosen"], ["TPS", "Adhesive heat-shrink", '1/4" · DR-25-1/4 · cut 40 mm'], ["Breakout 9", "T-mold", "T-202"]]);
+  // El boot recto de un breakout también va en la hoja.
+  const withBoot = { ...p, nodes: p.nodes.map((n) => ({ ...n, termination: "boot_straight" })) } as ProjectData;
+  assert.deepEqual(terminationRows(withBoot, lib).at(-1), ["Breakout 9", "Straight boot", "T-202"]);
 }
 
 // Paginación del pinout (A4 apaisada: 181 mm por hoja, título 9, espacio entre conectores 3,5).

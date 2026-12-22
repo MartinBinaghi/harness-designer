@@ -27,6 +27,7 @@ export function GoesToInput({ initial, choices, onCommit }: { initial: string; c
       <input
         ref={input}
         className="cn-cell cn-mono"
+        data-draft={text !== initial || undefined}
         value={text}
         placeholder="X4:2, SP1, G1, PDM30 OUT11…"
         aria-label="Goes to"

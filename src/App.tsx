@@ -16,9 +16,11 @@ import Revisions from "./screens/Revisions";
 import Manual from "./screens/manual/Manual";
 import Tree from "./panels/TreePanel";
 import Inspector from "./panels/Inspector";
-import { CloseIcon, MaximizeIcon, MinimizeIcon, PanelIcon, RedoIcon, UndoIcon } from "./components/icons";
+import { CloseIcon, MaximizeIcon, MinimizeIcon, PanelIcon, RedoIcon, SaveIcon, UndoIcon } from "./components/icons";
 import { UpdateStatus } from "./components/UpdateStatus";
 import { useBackedState } from "./platform/useBackedState";
+import { useProjectFile } from "./platform/useProjectFile";
+import { commitDraft, writingDraft } from "./platform/draftText";
 import { fileName } from "./platform/fileDialogs";
 import type { CalcResults } from "./model/calc";
 import { reloadConnectorImages } from "./platform/connectorImages";
@@ -44,10 +46,11 @@ export default function App() {
   useEffect(() => setVisited((v) => (v.has(section) ? v : new Set(v).add(section))), [section]);
 
   const [selection, setSelection] = useState<Selection>(null);
-  const [projectPath, setProjectPath] = useState("");
   const [projectStatus, setProjectStatus] = useState<ProjectStatus>({ loaded: false, can_undo: false, can_redo: false, unsaved: false, revision: 0 });
   const refreshProjectStatus = useCallback(async () => {
-    setProjectStatus(await invoke<ProjectStatus>("project_status"));
+    const status = await invoke<ProjectStatus>("project_status");
+    setProjectStatus(status);
+    return status;
   }, []);
   const commitProject = useCallback(
     async (next: ProjectData | null) => {
@@ -60,19 +63,6 @@ export default function App() {
   const projectHistory = useBackedState<ProjectData | null>(null, commitProject);
   const project = projectHistory.value;
   const setProject = projectHistory.edit;
-  // El backend ya tiene el estado nuevo cuando esto se llama (después de
-  // open_project/demo_project): solo hace falta refrescar el espejo local y
-  // el estado del historial, sin pasar por un commit (ver useBackedState.ts).
-  const loadProject = useCallback(
-    (next: ProjectData) => {
-      projectHistory.reset(next);
-      void refreshProjectStatus();
-      // Otro proyecto: los ids de la selección anterior no significan nada acá.
-      setSelection(null);
-    },
-    [projectHistory, refreshProjectStatus],
-  );
-  const cancelProjectEdits = projectHistory.cancel;
   // Congelar una revisión cambia el campo "revisión" y guarda: el núcleo ya lo tiene.
   const afterFreeze = useCallback(
     (next: ProjectData) => {
@@ -82,18 +72,14 @@ export default function App() {
     [projectHistory, refreshProjectStatus],
   );
 
-  // Antes de cerrar o de reemplazar el proyecto (New, Open, Load sample): si
-  // tiene cambios sin guardar, se pregunta. Devuelve si se puede seguir.
-  const confirmDiscardProject = useCallback(async () => {
-    await projectHistory.flush();
-    const status = await invoke<ProjectStatus>("project_status");
-    setProjectStatus(status);
-    if (!status.unsaved) return true;
-    return ask("The project has unsaved changes. Discard them?", { title: "Harness Designer", kind: "warning", okLabel: "Discard changes", cancelLabel: "Cancel" });
-  }, [projectHistory]);
-
   // Aviso general en la barra de estado (ej. un cambio de la biblioteca que no se pudo guardar).
   const [appNotice, setAppNotice] = useState("");
+  // El aviso de un guardado que falló se saca solo cuando se logra guardar; los demás quedan.
+  const [saveNotice, setSaveNotice] = useState("");
+
+  // Otro documento: los ids de la selección anterior no significan nada ahí.
+  const clearSelection = useCallback(() => setSelection(null), []);
+  const file = useProjectFile({ history: projectHistory, refreshStatus: refreshProjectStatus, onOpened: clearSelection, notify: setSaveNotice });
 
   const [libraryPath, setLibraryPath] = useState("");
   const [libraryStatus, setLibraryStatus] = useState<HistoryStatus>({ can_undo: false, can_redo: false, revision: 0 });
@@ -133,8 +119,8 @@ export default function App() {
   // biblioteca se guarda, y si el proyecto tiene cambios sin guardar se pregunta.
   const confirmBeforeUpdate = useCallback(async () => {
     await libraryHistory.flush();
-    return confirmDiscardProject();
-  }, [libraryHistory, confirmDiscardProject]);
+    return file.confirmDiscard();
+  }, [libraryHistory, file]);
 
   const undoProject = useCallback(async () => {
     await projectHistory.flush();
@@ -173,8 +159,7 @@ export default function App() {
     void (async () => {
       const current = await invoke<Current | null>("current_project");
       if (current) {
-        loadProject(current.project);
-        setProjectPath(current.path ?? "");
+        file.show(current.project, current.path);
         return;
       }
       const pending = await invoke<{ name: string; path: string | null; saved_at_ms: number } | null>("pending_recovery");
@@ -193,8 +178,7 @@ export default function App() {
       }
       try {
         const recovered = await invoke<Current>("recover_project");
-        loadProject(recovered.project);
-        setProjectPath(recovered.path ?? "");
+        file.show(recovered.project, recovered.path);
       } catch (err) {
         setAppNotice(`Couldn't recover the project: ${err}`);
       }
@@ -209,8 +193,7 @@ export default function App() {
       if (!(await invoke<boolean>("open_last_project"))) return;
       const current = await invoke<{ project: ProjectData; path: string | null } | null>("current_project");
       if (!current) return;
-      loadProject(current.project);
-      setProjectPath(current.path ?? "");
+      file.show(current.project, current.path);
     } catch (err) {
       // Se suma a lo que ya diga la barra (ej. las partes nuevas de la biblioteca),
       // sin repetirse (en desarrollo el arranque corre dos veces).
@@ -237,6 +220,7 @@ export default function App() {
   // render actual se leen de una ref.
   const onClose = useRef(async () => true);
   onClose.current = async () => {
+    commitDraft();
     await libraryHistory.flush();
     if (librarySaveFailed.current) {
       const discard = await ask("Library changes couldn't be saved to its file (see the message at the bottom). Close anyway and lose them?", {
@@ -247,7 +231,7 @@ export default function App() {
       });
       if (!discard) return false;
     }
-    return confirmDiscardProject();
+    return file.confirmDiscard();
   };
   useEffect(() => {
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
@@ -291,19 +275,28 @@ export default function App() {
   const hiddenWires = useMemo(() => new Set(hidden.wire_ids), [hidden]);
   const destinations = useMemo(() => new Map((calc?.destinations ?? []).map((d) => [d.cavity_assignment_id, d])), [calc]);
 
-  // Undo/Redo por teclado, apuntando al documento de la pantalla activa (el
-  // proyecto en Topology/Connectors/Wires/Costs, la biblioteca en Library).
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+  // Ctrl+S guarda el arnés (la biblioteca se guarda sola). Ctrl+Z / Ctrl+Y
+  // deshacen y rehacen en el documento de la pantalla activa; en un campo a medio
+  // escribir, lo escrito: eso lo hace el navegador. En la captura, antes de que un
+  // campo se quede con la tecla.
+  const onShortcut = useRef((_e: KeyboardEvent) => {});
+  onShortcut.current = (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === "s") {
       e.preventDefault();
-      const [undo, redo] = section === "Library" ? [undoLibrary, redoLibrary] : [undoProject, redoProject];
-      if (e.shiftKey) void redo();
-      else void undo();
+      void file.save();
+    } else if ((key === "z" || key === "y") && !writingDraft()) {
+      e.preventDefault();
+      if (key === "y" || e.shiftKey) void onRedo();
+      else void onUndo();
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [section, undoProject, redoProject, undoLibrary, redoLibrary]);
+  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => onShortcut.current(e);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   // Paneles laterales ocultables; la preferencia se recuerda entre sesiones.
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem("treeOpen") !== "false");
@@ -328,13 +321,8 @@ export default function App() {
     <Topology
       project={project}
       setProject={setProject}
-      loadProject={loadProject}
-      cancelProjectEdits={cancelProjectEdits}
+      file={file}
       flushProjectEdits={projectHistory.flush}
-      confirmDiscard={confirmDiscardProject}
-      afterSave={refreshProjectStatus}
-      filePath={projectPath}
-      setFilePath={setProjectPath}
       library={library}
       selection={selection}
       onSelect={setSelection}
@@ -388,10 +376,19 @@ export default function App() {
             <span className="tabs-divider" />
           </>
         )}
+        <button
+          className="icon-button"
+          onClick={() => void file.save()}
+          disabled={!project || (!projectStatus.unsaved && !projectHistory.saving && file.path !== "")}
+          title={project && !projectStatus.unsaved && file.path ? "Saved" : "Save the harness (Ctrl+S)"}
+          aria-label="Save the harness"
+        >
+          <SaveIcon />
+        </button>
         <button className="icon-button" onClick={() => void onUndo()} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
           <UndoIcon />
         </button>
-        <button className="icon-button" onClick={() => void onRedo()} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+        <button className="icon-button" onClick={() => void onRedo()} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">
           <RedoIcon />
         </button>
       </nav>
@@ -419,6 +416,7 @@ export default function App() {
           <Pane name="Diagram" active={section === "Diagram"} visited={visited} canvas={!!project}>
             {project ? (
               <Diagram
+                key={file.opened}
                 project={project}
                 hidden={hidden}
                 setProject={setProject}
@@ -438,7 +436,7 @@ export default function App() {
           </Pane>
           <Pane name="Schematic" active={section === "Schematic"} visited={visited} canvas={!!project}>
             {project ? (
-              <Schematic project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} hidden={hidden} />
+              <Schematic key={file.opened} project={project} setProject={setProject} library={library} selection={selection} onSelect={setSelection} projectRevision={projectStatus.revision} gauges={gauges} hidden={hidden} />
             ) : (
               topology
             )}
@@ -487,7 +485,7 @@ export default function App() {
           </Pane>
           <Pane name="Revisions" active={section === "Revisions"} visited={visited}>
             {project ? (
-              <Revisions project={project} library={library} filePath={projectPath} unsaved={projectStatus.unsaved} flushProjectEdits={projectHistory.flush} onFrozen={afterFreeze} />
+              <Revisions project={project} library={library} filePath={file.path} unsaved={projectStatus.unsaved} flushProjectEdits={projectHistory.flush} onFrozen={afterFreeze} />
             ) : (
               topology
             )}
@@ -502,6 +500,9 @@ export default function App() {
         <span><span className="status-dot status-dot-error" />{errorCount} error{errorCount === 1 ? "" : "s"}</span>
         <span><span className="status-dot status-dot-warning" />{warningCount} warning{warningCount === 1 ? "" : "s"}</span>
         <span style={{ flex: 1 }} />
+        {saveNotice && (
+          <button className="status-notice" role="alert" onClick={() => setSaveNotice("")} title="Click to dismiss">{saveNotice}</button>
+        )}
         {appNotice && (
           <button className="status-notice" onClick={() => setAppNotice("")} title="Click to dismiss">{appNotice}</button>
         )}
@@ -514,7 +515,7 @@ export default function App() {
               setInspectorOpen(true);
               if (!showPanels) setSection("Topology");
             }}
-            title={projectStatus.unsaved ? "Unsaved changes (Topology → Save) · click to edit the harness data" : "Click to edit the harness data"}
+            title={projectStatus.unsaved ? "Unsaved changes (Ctrl+S to save) · click to edit the harness data" : "Click to edit the harness data"}
           >
             {[project.project.name, project.project.harness_code].filter(Boolean).join(" · ")}
             {projectStatus.unsaved && " •"}

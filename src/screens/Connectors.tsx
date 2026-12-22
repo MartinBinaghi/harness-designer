@@ -133,7 +133,7 @@ export default function Connectors({ project, setProject, library, selection, on
     <div className="cn-layout">
       <aside className="cn-list">
         <div className="cn-list-search">
-          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search connectors" aria-label="Search connectors" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search connectors" aria-label="Search connectors" />
         </div>
         <div className="cn-list-rows">
           {visible.map((c) => {

@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from "react";
 
 const DEBOUNCE_MS = 500;
 
+export type BackedState<T> = ReturnType<typeof useBackedState<T>>;
+
 /**
  * Espejo local de un documento (project o library) cuya copia autoritativa,
  * con el historial real de undo/redo, vive en el backend. Tipear en un campo

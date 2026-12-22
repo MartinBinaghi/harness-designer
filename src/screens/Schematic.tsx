@@ -24,7 +24,7 @@ import "@xyflow/react/dist/style.css";
 import type { GaugeFacts, Hidden } from "../model/calc";
 import { BLOCK_HEADER, BLOCK_WIDTH, PIN_ROW, buildSchematic, endSides, matchWires, schematicLegend, type SchematicBlock, type SchematicPin } from "../logic/schematicLayout";
 import { BLANK_END, addWire } from "../logic/projectEdit";
-import { colorWord, swatchBackground, wireColors } from "../logic/sheets";
+import { colorWord, insulationTones, swatchBackground } from "../logic/sheets";
 import type { ProjectData, SchematicPlace, Selection, WireEnd } from "../model/project";
 import { asBuilt } from "../logic/hidden";
 import type { Library } from "../model/library";
@@ -135,7 +135,7 @@ function WireEdge({ id, sourceX, sourceY, sourcePosition, targetX, targetY, targ
   const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
   const d = data!;
   const width = d.highlight === "wire" ? 4 : d.highlight === "net" ? 3 : 2;
-  const [base, stripe] = wireColors(d.color);
+  const [base, stripe] = insulationTones(d.color);
   return (
     <g opacity={d.highlight === "dim" ? 0.12 : 1}>
       <BaseEdge

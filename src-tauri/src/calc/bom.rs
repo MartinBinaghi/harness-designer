@@ -1,10 +1,11 @@
 //! Lista de materiales y costo (plan 8.2 y 8.3).
 
 use super::{cable_cut_list, covering_cut_list, cut_list};
-use crate::model::library::Library;
+use crate::model::library::{Library, Part};
 use crate::model::project::{Project, ProjectData};
+use crate::part_uses::{part_uses, PartKind};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BomRow {
@@ -35,13 +36,7 @@ fn round_up_to_pack(quantity_needed: f64, qty_per_pack: f64) -> f64 {
     (quantity_needed / qty_per_pack).ceil() * qty_per_pack
 }
 
-fn bom_row(
-    project: &Project,
-    library: &Library,
-    part_id: i64,
-    quantity_needed: f64,
-) -> Option<BomRow> {
-    let part = library.parts.iter().find(|p| p.id == part_id)?;
+fn bom_row(project: &Project, part: &Part, quantity_needed: f64) -> BomRow {
     let spare_pct = project
         .spare_pcts
         .get(&part.category)
@@ -59,8 +54,8 @@ fn bom_row(
     } else {
         quantity_needed + spare
     };
-    Some(BomRow {
-        library_part_id: part_id,
+    BomRow {
+        library_part_id: part.id,
         category: part.category.clone(),
         part_name: part.label(),
         part_number: part.number_besides_label(),
@@ -71,7 +66,25 @@ fn bom_row(
         unit_price_usd: part.price_usd,
         subtotal_usd: part.price_usd.map(|price| price * billed),
         price_date: part.price_date.clone(),
-    })
+    }
+}
+
+/// Una parte que el arnés usa y la biblioteca abierta no tiene (Checks lo muestra
+/// como error): va igual, para que a la lista no le falten renglones sin que se note.
+fn missing_row(part_id: i64, by_length: bool, quantity_needed: f64) -> BomRow {
+    BomRow {
+        library_part_id: part_id,
+        category: "not in the library".into(),
+        part_name: format!("Missing part #{part_id}"),
+        part_number: None,
+        quantity_needed,
+        spare: 0.0,
+        unit: if by_length { "meter" } else { "unit" }.into(),
+        quantity_to_buy: quantity_needed,
+        unit_price_usd: None,
+        subtotal_usd: None,
+        price_date: None,
+    }
 }
 
 /// BOM agrupado por parte de biblioteca (plan 8.2), con el repuesto por
@@ -161,9 +174,19 @@ pub fn bill_of_materials(data: &ProjectData, library: &Library) -> Vec<BomRow> {
         }
     }
 
+    let by_length: HashSet<i64> = part_uses(data)
+        .into_iter()
+        .filter(|u| matches!(u.kind, PartKind::Wire | PartKind::Covering))
+        .map(|u| u.part_id)
+        .collect();
     let mut rows: Vec<BomRow> = quantities
         .into_iter()
-        .filter_map(|(part_id, qty)| bom_row(&data.project, library, part_id, qty))
+        .map(
+            |(part_id, qty)| match library.parts.iter().find(|p| p.id == part_id) {
+                Some(part) => bom_row(&data.project, part, qty),
+                None => missing_row(part_id, by_length.contains(&part_id), qty),
+            },
+        )
         .collect();
     rows.sort_by(|a, b| {
         a.category

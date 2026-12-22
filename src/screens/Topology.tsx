@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Node, ProjectData, Segment, Selection } from "../model/project";
 import type { RouteLeg } from "../model/calc";
@@ -6,42 +6,27 @@ import { NODE_KINDS, NODE_KIND_LABELS, NODE_TERMINATIONS, NODE_TERMINATION_LABEL
 import type { Library } from "../model/library";
 import { PartSelect } from "../components/PartSelect";
 import { buildTreeText } from "../logic/tree";
-import { FolderIcon, SaveIcon, TrashIcon } from "../components/icons";
-import { fileName, isChosenPath, pickFileToOpen, pickFileToSave } from "../platform/fileDialogs";
-import { folderOf, recentProjects, type RecentProject } from "../platform/recentProjects";
+import { FolderIcon, TrashIcon } from "../components/icons";
+import { NumberInput } from "../components/NumberInput";
+import { fileName } from "../platform/fileDialogs";
+import { folderOf } from "../platform/recentProjects";
+import type { ProjectFile } from "../platform/useProjectFile";
 import { deleteNode, deleteSegment, newNode, newSegment, nextId } from "../logic/projectEdit";
 
 interface Props {
   project: ProjectData | null;
   setProject: (p: ProjectData | null) => void;
-  /** El backend ya tiene el proyecto nuevo (open_project/sample_project/new_project); esto solo refleja el espejo local. */
-  loadProject: (p: ProjectData) => void;
-  /** Descarta cualquier edición pendiente antes de reemplazar el documento entero. */
-  cancelProjectEdits: () => void;
+  file: ProjectFile;
   /** Manda cualquier edición pendiente al backend ya, sin esperar la pausa de tipeo. */
   flushProjectEdits: () => Promise<void>;
-  /** Pregunta si se descartan los cambios sin guardar; false = no seguir. */
-  confirmDiscard: () => Promise<boolean>;
-  /** Después de guardar: refresca el estado (cambios sin guardar). */
-  afterSave: () => Promise<void>;
-  filePath: string;
-  setFilePath: (p: string) => void;
   library: Library;
   selection: Selection;
   onSelect: (s: Selection) => void;
 }
 
-export default function Topology({ project, setProject, loadProject, cancelProjectEdits, flushProjectEdits, confirmDiscard, afterSave, filePath, setFilePath, library, selection, onSelect }: Props) {
-  const [status, setStatus] = useState("");
-  const [selectedWireId, setSelectedWireId] = useState<number | null>(null);
-  const [route, setRoute] = useState<RouteLeg[] | null>(null);
-  const [net, setNet] = useState<number[] | null>(null);
-  // Los últimos arneses (settings.json): cambian al abrir o guardar uno.
-  const [recent, setRecent] = useState<RecentProject[]>([]);
-  useEffect(() => {
-    recentProjects().then(setRecent, () => setRecent([]));
-  }, [filePath]);
-  const otherRecent = recent.filter((r) => r.exists && r.path !== filePath);
+export default function Topology({ project, setProject, file, flushProjectEdits, library, selection, onSelect }: Props) {
+  // Por qué no se pudo borrar un nodo o un tramo.
+  const [notice, setNotice] = useState("");
 
   const treeText = useMemo(() => {
     if (!project || project.nodes.length === 0) return "";
@@ -50,77 +35,6 @@ export default function Topology({ project, setProject, loadProject, cancelProje
       : undefined;
     return buildTreeText(project.nodes, project.segments, rootId ?? project.nodes[0].id);
   }, [project]);
-
-  // El arnés de ejemplo que trae el instalador, como proyecto sin guardar.
-  async function loadDemo() {
-    if (!(await confirmDiscard())) return;
-    cancelProjectEdits();
-    let notice: string | null;
-    try {
-      const sample = await invoke<{ project: ProjectData; notice: string | null }>("sample_project");
-      loadProject(sample.project);
-      notice = sample.notice;
-    } catch (err) {
-      setStatus(`Couldn't open the sample: ${err}`);
-      return;
-    }
-    setRoute(null);
-    setNet(null);
-    setFilePath("");
-    setStatus(notice ?? "Sample harness loaded (Save as… to keep a copy).");
-  }
-
-  async function newProject() {
-    if (!(await confirmDiscard())) return;
-    cancelProjectEdits();
-    loadProject(await invoke<ProjectData>("new_project"));
-    setFilePath("");
-    setRoute(null);
-    setNet(null);
-    setStatus("New project: name and code in the Inspector (click the project in the tree).");
-  }
-
-  // Abrir: del explorador de archivos, o uno de los recientes.
-  async function openProject(recentPath?: string) {
-    if (!(await confirmDiscard())) return;
-    const path = recentPath ?? (await pickFileToOpen("project"));
-    if (!path) return;
-    cancelProjectEdits();
-    try {
-      const data = await invoke<ProjectData>("open_project", { path });
-      loadProject(data);
-      setFilePath(path);
-      setRoute(null);
-      setNet(null);
-      setStatus(`Opened ${fileName(path)}`);
-    } catch (err) {
-      setStatus(`Error opening file: ${err}`);
-    }
-  }
-
-  // Guardar: al archivo abierto; si todavía no tiene (o es "Save as"), pregunta dónde.
-  async function saveProject(saveAs: boolean) {
-    if (!project) return;
-    let path: string | null = filePath;
-    if (saveAs || !isChosenPath(filePath)) {
-      path = await pickFileToSave("project", `${project.project.harness_code || "project"}.harness.db`);
-      if (!path) return;
-    }
-    try {
-      // Un arnés nuevo que todavía se llama "New harness" toma el nombre del archivo.
-      if (project.project.name === "New harness") {
-        const stem = fileName(path).replace(/(\.harness)?\.db$/i, "");
-        setProject({ ...project, project: { ...project.project, name: stem } });
-      }
-      await flushProjectEdits();
-      await invoke("save_project", { path });
-      await afterSave();
-      setFilePath(path);
-      setStatus(`Saved ${fileName(path)}`);
-    } catch (err) {
-      setStatus(`Error saving file: ${err}`);
-    }
-  }
 
   function updateNode(id: number, patch: Partial<Node>) {
     if (!project) return;
@@ -141,8 +55,8 @@ export default function Topology({ project, setProject, loadProject, cancelProje
   function removeNode(id: number) {
     if (!project) return;
     const result = deleteNode(project, id);
-    if (typeof result === "string") setStatus(result);
-    else setProject(result);
+    setNotice(typeof result === "string" ? result : "");
+    if (typeof result !== "string") setProject(result);
   }
 
   function updateSegment(id: number, patch: Partial<Segment>) {
@@ -175,61 +89,47 @@ export default function Topology({ project, setProject, loadProject, cancelProje
   function removeSegment(id: number) {
     if (!project) return;
     const result = deleteSegment(project, id);
-    if (typeof result === "string") setStatus(result);
-    else setProject(result);
-  }
-
-  async function queryWire() {
-    if (!project || selectedWireId === null) return;
-    await flushProjectEdits(); // la consulta se hace sobre lo que tiene el backend
-    const [routeResult, netResult] = await Promise.all([
-      invoke<RouteLeg[] | null>("wire_route", { wireId: selectedWireId }),
-      invoke<number[]>("wire_net", { wireId: selectedWireId }),
-    ]);
-    setRoute(routeResult);
-    setNet(netResult);
+    setNotice(typeof result === "string" ? result : "");
+    if (typeof result !== "string") setProject(result);
   }
 
   return (
     <>
       <section className="toolbar">
-        <span className="file-name" title={filePath || undefined}>{filePath ? fileName(filePath) : project ? "Not saved yet" : "No file"}</span>
-        <button onClick={() => void newProject()}>New</button>
-        <button className="icon-button" onClick={() => void openProject()} title="Open…" aria-label="Open project file">
+        <span className="file-name" title={file.path || undefined}>{file.path ? fileName(file.path) : project ? "Not saved yet" : "No file"}</span>
+        <button onClick={() => void file.newProject()}>New</button>
+        <button className="icon-button" onClick={() => void file.openProject()} title="Open…" aria-label="Open project file">
           <FolderIcon />
         </button>
-        {otherRecent.length > 0 && (
+        {file.recent.length > 0 && (
           <select
             className="recent-select"
             value=""
-            onChange={(e) => e.currentTarget.value && void openProject(e.currentTarget.value)}
+            onChange={(e) => e.currentTarget.value && void file.openProject(e.currentTarget.value)}
             aria-label="Open a recent harness"
             title="Open a harness you used lately"
           >
             <option value="">Recent…</option>
-            {otherRecent.map((r) => (
+            {file.recent.map((r) => (
               <option key={r.path} value={r.path} title={r.path}>{fileName(r.path)}</option>
             ))}
           </select>
         )}
-        <button className="icon-button" onClick={() => void saveProject(false)} disabled={!project} title="Save" aria-label="Save project file">
-          <SaveIcon />
-        </button>
-        <button onClick={() => void saveProject(true)} disabled={!project}>Save as…</button>
-        <button onClick={loadDemo}>Load sample</button>
-        {status && <span className="status">{status}</span>}
+        <button onClick={() => void file.save(true)} disabled={!project}>Save as…</button>
+        <button onClick={() => void file.loadSample()}>Load sample</button>
+        {(notice || file.status) && <span className="status">{notice || file.status}</span>}
       </section>
 
       {!project ? (
         <>
           <p>No project loaded. Open a file, start a new one or load the sample to get started. First time? The Manual tab explains it step by step.</p>
-          {otherRecent.length > 0 && (
+          {file.recent.length > 0 && (
             <section className="recent-projects">
               <h3>Recent harnesses</h3>
               <ul>
-                {otherRecent.map((r) => (
+                {file.recent.map((r) => (
                   <li key={r.path}>
-                    <button className="link-button" onClick={() => void openProject(r.path)}>{fileName(r.path)}</button>
+                    <button className="link-button" onClick={() => void file.openProject(r.path)}>{fileName(r.path)}</button>
                     <span className="hint">{folderOf(r.path)}</span>
                   </li>
                 ))}
@@ -319,19 +219,10 @@ export default function Topology({ project, setProject, loadProject, cancelProje
                       </select>
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        value={segment.length_mm}
-                        onChange={(e) => updateSegment(segment.id, { length_mm: Number(e.currentTarget.value) })}
-                      />
+                      <NumberInput value={segment.length_mm} min={1} onCommit={(v) => updateSegment(segment.id, { length_mm: v })} />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        value={segment.twist_pitch_mm ?? ""}
-                        placeholder="(project default)"
-                        onChange={(e) => updateSegment(segment.id, { twist_pitch_mm: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
-                      />
+                      <NumberInput nullable positive value={segment.twist_pitch_mm} placeholder="(project default)" onCommit={(v) => updateSegment(segment.id, { twist_pitch_mm: v })} />
                     </td>
                     <td>
                       <PartSelect library={library} defs={library.covering_defs} value={segment.covering_library_part_id} empty="—" onChange={(id) => updateSegment(segment.id, { covering_library_part_id: id })} />
@@ -353,36 +244,58 @@ export default function Topology({ project, setProject, loadProject, cancelProje
             <pre className="tree">{treeText}</pre>
           </section>
 
-          <section>
-            <h3>Wire lookup (route and net)</h3>
-            <div className="toolbar">
-              <select value={selectedWireId ?? ""} onChange={(e) => setSelectedWireId(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
-                <option value="">choose a wire…</option>
-                {project.wire_instances.map((w) => (
-                  <option key={w.id} value={w.id}>{w.short_id}{w.specific_name ? ` · ${w.specific_name}` : ""}</option>
-                ))}
-              </select>
-              <button onClick={queryWire} disabled={selectedWireId === null}>Look up</button>
-            </div>
-            {route !== undefined && selectedWireId !== null && (
-              <div className="query-result">
-                <p>
-                  <strong>Route:</strong>{" "}
-                  {route === null
-                    ? "no resolvable physical location at one of its ends"
-                    : route.length === 0
-                      ? "same node at both ends (zero length)"
-                      : route.map((l) => `S${l.segment_id} (${(l.end_mm - l.start_mm).toFixed(0)}mm${l.straight ? ", straight" : ""})`).join(" → ")}
-                </p>
-                <p>
-                  <strong>Net:</strong>{" "}
-                  {net?.map((wireId) => project.wire_instances.find((w) => w.id === wireId)?.short_id ?? `#${wireId}`).join(", ")}
-                </p>
-              </div>
-            )}
-          </section>
+          <WireLookup key={file.opened} project={project} flushProjectEdits={flushProjectEdits} />
         </>
       )}
     </>
+  );
+}
+
+/** El recorrido y la net de un cable elegido. */
+function WireLookup({ project, flushProjectEdits }: { project: ProjectData; flushProjectEdits: () => Promise<void> }) {
+  const [wireId, setWireId] = useState<number | null>(null);
+  const [found, setFound] = useState<{ route: RouteLeg[] | null; net: number[] } | null>(null);
+
+  async function look() {
+    if (wireId === null) return;
+    await flushProjectEdits(); // la consulta se hace sobre lo que tiene el backend
+    const [route, net] = await Promise.all([invoke<RouteLeg[] | null>("wire_route", { wireId }), invoke<number[]>("wire_net", { wireId })]);
+    setFound({ route, net });
+  }
+
+  return (
+    <section>
+      <h3>Wire lookup (route and net)</h3>
+      <div className="toolbar">
+        <select
+          value={wireId ?? ""}
+          onChange={(e) => {
+            setWireId(e.currentTarget.value ? Number(e.currentTarget.value) : null);
+            setFound(null);
+          }}
+        >
+          <option value="">choose a wire…</option>
+          {project.wire_instances.map((w) => (
+            <option key={w.id} value={w.id}>{w.short_id}{w.specific_name ? ` · ${w.specific_name}` : ""}</option>
+          ))}
+        </select>
+        <button onClick={() => void look()} disabled={wireId === null}>Look up</button>
+      </div>
+      {found && (
+        <div className="query-result">
+          <p>
+            <strong>Route:</strong>{" "}
+            {found.route === null
+              ? "no resolvable physical location at one of its ends"
+              : found.route.length === 0
+                ? "same node at both ends (zero length)"
+                : found.route.map((l) => `S${l.segment_id} (${(l.end_mm - l.start_mm).toFixed(0)}mm${l.straight ? ", straight" : ""})`).join(" → ")}
+          </p>
+          <p>
+            <strong>Net:</strong> {found.net.map((id) => project.wire_instances.find((w) => w.id === id)?.short_id ?? `#${id}`).join(", ")}
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

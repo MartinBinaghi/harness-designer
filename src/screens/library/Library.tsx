@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { Library, Part } from "../../model/library";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { partLabel, type Library, type Part } from "../../model/library";
+import { removePart, type PartListKey } from "../../logic/libraryEdit";
 import { FolderIcon } from "../../components/icons";
 import { fileName, pickFileToOpen, pickFileToSave } from "../../platform/fileDialogs";
 import type { ProjectData } from "../../model/project";
@@ -104,6 +106,23 @@ export default function LibraryScreen({ library, setLibrary, loadLibrary, cancel
     );
   }
 
+  // El arnés guarda qué parte usa cada cosa: si se borra una en uso, queda sin sus datos.
+  async function deletePart(subtypeKey: PartListKey, partId: number): Promise<boolean> {
+    await flushLibraryEdits();
+    const users = await invoke<string[]>("part_users", { partId });
+    if (users.length > 0) {
+      const sure = await ask(`${partLabel(library, partId)} is used by ${users.join(", and by ")}. Without it, their data is missing from checks, costs and sheets. Delete it anyway?`, {
+        title: "Harness Designer",
+        kind: "warning",
+        okLabel: "Delete",
+        cancelLabel: "Cancel",
+      });
+      if (!sure) return false;
+    }
+    setLibrary(removePart(library, subtypeKey, partId));
+    return true;
+  }
+
   function partById(partId: number): Part | undefined {
     return library.parts.find((p) => p.id === partId);
   }
@@ -130,34 +149,34 @@ export default function LibraryScreen({ library, setLibrary, loadLibrary, cancel
       </section>
 
       {tab === "Connectors" && (
-        <ConnectorDefsTab library={library} setLibrary={setLibrary} partById={partById} project={project} />
+        <ConnectorDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} project={project} />
       )}
       {tab === "Devices" && (
-        <DeviceDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <DeviceDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Contacts" && (
-        <ContactDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <ContactDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Seal plugs" && (
-        <SealPlugDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <SealPlugDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Wires" && (
-        <WireDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <WireDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Splices" && (
-        <SpliceDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <SpliceDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Components" && (
-        <ComponentDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <ComponentDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Coverings" && (
-        <CoveringDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <CoveringDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Boots" && (
-        <AccessoryDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <AccessoryDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "T-molds" && (
-        <TMoldDefsTab library={library} setLibrary={setLibrary} partById={partById} />
+        <TMoldDefsTab library={library} setLibrary={setLibrary} partById={partById} deletePart={deletePart} />
       )}
       {tab === "Color code" && <SignalTypesTab library={library} setLibrary={setLibrary} />}
     </>

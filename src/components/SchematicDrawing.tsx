@@ -1,5 +1,5 @@
 import { BLOCK_HEADER, BLOCK_WIDTH, PIN_ROW, anchorY, blockHeight, buildSchematic, endSides, schematicLegend, type SchematicBlock } from "../logic/schematicLayout";
-import { colorWord, swatchBackground, wireColors } from "../logic/sheets";
+import { colorWord, insulationTones, swatchBackground } from "../logic/sheets";
 import type { ProjectData } from "../model/project";
 import type { Library } from "../model/library";
 
@@ -36,7 +36,7 @@ export function SchematicDrawing({ project, library, keep, maxHeightMm }: { proj
     const [x2, y2] = anchor(b, l.to.cavityId, sb);
     const reach = Math.max(Math.abs(x2 - x1) * 0.5, 30);
     const d = `M${x1} ${y1} C${x1 + (sa === "R" ? reach : -reach)} ${y1}, ${x2 + (sb === "R" ? reach : -reach)} ${y2}, ${x2} ${y2}`;
-    return { id: l.wireId, d, colors: wireColors(l.color) };
+    return { id: l.wireId, d, colors: insulationTones(l.color) };
   });
 
   return (

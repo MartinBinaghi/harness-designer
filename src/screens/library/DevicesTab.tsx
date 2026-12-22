@@ -4,11 +4,12 @@ import milStd1560 from "../../data/mil-std-1560.json";
 import { connectorFace, type MilArrangements } from "../../logic/connectorFace";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
 import { applyPaste, devicePinRows, nextDeviceId, setDevicePin } from "../../logic/devicePins";
-import { addPart, removePart, updatePart, updateSubtype } from "../../logic/libraryEdit";
+import { addPart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { PastePinout } from "./PastePinout";
 import { libraryPartText, searchParts } from "../../logic/partSearch";
 import { PartSelect } from "../../components/PartSelect";
-import { NewPart, numberOrNull, PartNameField, scrollIntoList, type TabProps } from "./shared";
+import { NumberInput } from "../../components/NumberInput";
+import { NewPart, PartNameField, scrollIntoList, type TabProps } from "./shared";
 
 /**
  * Dispositivos (PDM, ECU, volante del cliente…): lista + ficha, como
@@ -17,7 +18,7 @@ import { NewPart, numberOrNull, PartNameField, scrollIntoList, type TabProps } f
  * pin, o se pega la tabla que mandó el cliente. La cara dibujada muestra el
  * nombre de cada pin. Lógica en devicePins.ts.
  */
-export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
+export function DeviceDefsTab({ library, setLibrary, partById, deletePart }: TabProps) {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -28,10 +29,9 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
   const visible = searchParts(rows, search, ({ part }) => libraryPartText(part));
   const selected = rows.find((r) => r.dd.part_id === selectedId) ?? visible[0] ?? null;
 
-  function deleteDevice(partId: number) {
+  async function deleteDevice(partId: number) {
     const index = visible.findIndex((r) => r.dd.part_id === partId);
-    setSelectedId((visible[index + 1] ?? visible[index - 1])?.dd.part_id ?? null);
-    setLibrary(removePart(library, "device_defs", partId));
+    if (await deletePart("device_defs", partId)) setSelectedId((visible[index + 1] ?? visible[index - 1])?.dd.part_id ?? null);
   }
 
   return (
@@ -48,7 +48,7 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
               setSearch("");
             }}
           />
-          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search devices" aria-label="Search devices" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search devices" aria-label="Search devices" />
         </div>
         <div className="lib-list-rows">
           {visible.map(({ dd, part }) => {
@@ -75,7 +75,7 @@ export function DeviceDefsTab({ library, setLibrary, partById }: TabProps) {
           part={selected.part}
           onPart={(patch) => setLibrary(updatePart(library, selected.part.id, patch))}
           onDd={(patch) => setLibrary(updateSubtype<"device_defs", DeviceDef>(library, "device_defs", selected.dd.part_id, patch))}
-          onDelete={() => deleteDevice(selected.dd.part_id)}
+          onDelete={() => void deleteDevice(selected.dd.part_id)}
         />
       ) : (
         <div className="lib-detail">
@@ -163,7 +163,7 @@ function DeviceDetail({ library, dd, part, onPart, onDd, onDelete }: {
           </label>
           <label>
             <span className="field-label">USD</span>
-            <input type="number" value={part.price_usd ?? ""} onChange={(e) => onPart({ price_usd: numberOrNull(e.currentTarget.value) })} placeholder="—" />
+            <NumberInput nullable value={part.price_usd} onCommit={(v) => onPart({ price_usd: v })} placeholder="—" />
           </label>
           <label className="lib-field-wide">
             <span className="field-label">Description</span>

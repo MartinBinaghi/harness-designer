@@ -276,13 +276,17 @@ pub struct AcceptedFinding {
     pub note: String,
 }
 
+/// Cómo se llama un arnés nuevo hasta que se le pone nombre: al guardarlo así,
+/// toma el del archivo.
+pub const NEW_HARNESS_NAME: &str = "New harness";
+
 impl ProjectData {
     /// Proyecto nuevo, vacío, con los valores por defecto del plan (margen 10%,
     /// paso de trenzado 8 × D_bundle, llenado 0,75, markup 0%).
     pub fn empty() -> Self {
         ProjectData {
             project: Project {
-                name: "New harness".into(),
+                name: NEW_HARNESS_NAME.into(),
                 harness_code: String::new(),
                 client: None,
                 revision: None,

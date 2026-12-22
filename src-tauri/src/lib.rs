@@ -9,6 +9,8 @@ mod db;
 mod demo;
 mod gauge;
 mod model;
+mod open_file;
+mod part_uses;
 mod recovery;
 mod revisions;
 mod settings;
@@ -17,9 +19,10 @@ mod topology;
 mod undo;
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use model::{library::Library, project::ProjectData};
+use open_file::OpenFile;
 use state::{AppState, CalcResults, HistoryStatus, ProjectStatus};
 use undo::History;
 
@@ -46,8 +49,9 @@ fn use_library_file(
     // guardan, por si se deshace el borrado). Si no se pueden limpiar, se
     // limpian la próxima vez: no impide abrir.
     let _ = model::library::remove_orphan_images(&conn);
+    drop(conn);
     *state.library.lock().unwrap() = History::new(library.clone());
-    *state.library_path.lock().unwrap() = Some(path.to_string());
+    *state.library_file.lock().unwrap() = Some(OpenFile::new(path));
     *state.library_in_sync.lock().unwrap() = true;
     if remember {
         remember_library(app, path);
@@ -96,7 +100,7 @@ async fn recent_projects(app: AppHandle) -> Vec<RecentProject> {
 fn startup_library(app: AppHandle, state: State<AppState>) -> Result<OpenedLibrary, String> {
     // Ya hay una abierta (la ventana se recargó, o el arranque se pidió dos
     // veces): se devuelve esa, que es la de verdad, sin volver a abrir nada.
-    if let Some(path) = state.library_path.lock().unwrap().clone() {
+    if let Some(path) = state.library_path() {
         let library = state.library.lock().unwrap().get().clone();
         return Ok(OpenedLibrary {
             library,
@@ -199,13 +203,13 @@ fn save_library(path: String, app: AppHandle, state: State<AppState>) -> Result<
     let history = state.library.lock().unwrap();
     let mut target = db::library_for_saving(&path)?;
     model::library::save(&mut target, history.get()).map_err(|e| e.to_string())?;
-    let current = state.library_path.lock().unwrap().clone();
-    if let Some(current) = current.filter(|c| *c != path) {
+    if let Some(current) = state.library_path().filter(|c| *c != path) {
         let source = db::open_library(&current)?;
         model::library::copy_images(&source, &mut target)
             .map_err(|e| format!("The library was saved, but not its connector photos: {e}"))?;
     }
-    *state.library_path.lock().unwrap() = Some(path.clone());
+    drop(target);
+    *state.library_file.lock().unwrap() = Some(OpenFile::new(&path));
     *state.library_in_sync.lock().unwrap() = true;
     remember_library(&app, &path);
     Ok(())
@@ -221,21 +225,30 @@ struct LibraryChange {
 
 /// Autoguardado: cada cambio de la biblioteca va derecho a su archivo, y solo
 /// lo que cambió entre `before` y `after` (las partes tocadas). Si el archivo
-/// no estaba al día (falló un guardado anterior), se escribe entero. Devuelve
-/// el error para mostrar, si hubo.
+/// no estaba al día (falló un guardado anterior, o ya no está), se escribe
+/// entero. Uno que cambió otra computadora o programa no se pisa. Devuelve el
+/// error para mostrar, si hubo.
 fn autosave(state: &AppState, before: &Library, after: &Library) -> Option<String> {
-    let path = state.library_path.lock().unwrap().clone()?;
+    let mut guard = state.library_file.lock().unwrap();
+    let file = guard.as_mut()?;
     let mut in_sync = state.library_in_sync.lock().unwrap();
-    let result = db::library_for_saving(&path).and_then(|mut conn| {
-        if *in_sync {
-            let changes = model::library::changes(before, after);
-            model::library::save_changes(&mut conn, after, &changes)
-        } else {
-            model::library::save(&mut conn, after)
-        }
-        .map_err(|e| e.to_string())
-    });
+    let result = if file.changed_outside() {
+        Err("another computer or program changed that file. Open it again to use that version, or \"Save as…\" over it to keep yours".to_string())
+    } else {
+        let only_changes = *in_sync && file.exists();
+        file.write(|path| {
+            let mut conn = db::library_for_saving(path)?;
+            if only_changes {
+                let changes = model::library::changes(before, after);
+                model::library::save_changes(&mut conn, after, &changes)
+            } else {
+                model::library::save(&mut conn, after)
+            }
+            .map_err(|e| e.to_string())
+        })
+    };
     *in_sync = result.is_ok();
+    let path = file.path();
     result
         .err()
         .map(|e| format!("Library changes aren't being saved to {path}: {e}"))
@@ -266,12 +279,17 @@ fn open_project(
     app: AppHandle,
     state: State<AppState>,
 ) -> Result<ProjectData, String> {
-    let conn = db::open_project(&path)?;
-    let project = model::project::load(&conn).map_err(|e| e.to_string())?;
+    let project = read_project(&path)?;
     *state.project.lock().unwrap() = Some(History::new(project.clone()));
     remember_project(&app, &path);
-    *state.project_path.lock().unwrap() = Some(path);
+    *state.project_file.lock().unwrap() = Some(OpenFile::new(&path));
     Ok(project)
+}
+
+/// Lo que hay en un archivo de arnés (que queda cerrado).
+fn read_project(path: &str) -> Result<ProjectData, String> {
+    let conn = db::open_project(path)?;
+    model::project::load(&conn).map_err(|e| e.to_string())
 }
 
 /// Al abrir el programa: el último arnés abierto o guardado, solo si todavía
@@ -292,11 +310,10 @@ async fn open_last_project(app: AppHandle, state: State<'_, AppState>) -> Result
     if guard.is_some() {
         return Ok(false);
     }
-    let opened = db::open_project(&path)
-        .and_then(|conn| model::project::load(&conn).map_err(|e| e.to_string()))
-        .map_err(|e| format!("Couldn't open the last harness ({path}): {e}"))?;
+    let opened =
+        read_project(&path).map_err(|e| format!("Couldn't open the last harness ({path}): {e}"))?;
     *guard = Some(History::new(opened));
-    *state.project_path.lock().unwrap() = Some(path);
+    *state.project_file.lock().unwrap() = Some(OpenFile::new(&path));
     Ok(true)
 }
 
@@ -314,15 +331,58 @@ fn current_project(state: State<AppState>) -> Option<CurrentProject> {
     let project = guard.as_ref()?.get().clone();
     Some(CurrentProject {
         project,
-        path: state.project_path.lock().unwrap().clone(),
+        path: state.project_path(),
     })
 }
 
+/// Qué pasó al guardar.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SaveResult {
+    /// Guardado. `renamed`: el arnés, si al guardarlo tomó el nombre del archivo.
+    Saved { renamed: Option<Box<ProjectData>> },
+    /// No se guardó: el archivo lo cambió otra computadora o programa desde que se
+    /// abrió. La pantalla pregunta y, si se quiere pisar, guarda con `overwrite`.
+    ChangedOutside,
+}
+
 #[tauri::command]
-fn save_project(path: String, app: AppHandle, state: State<AppState>) -> Result<(), String> {
+fn save_project(
+    path: String,
+    overwrite: bool,
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<SaveResult, String> {
     let mut guard = state.project.lock().unwrap();
     let history = guard.as_mut().ok_or("no hay proyecto cargado")?;
-    save_to(&app, &state, history, &path)
+    if !overwrite && changed_outside(&state, &path) {
+        return Ok(SaveResult::ChangedOutside);
+    }
+    check_savable(history.get())?;
+    let mut renamed = None;
+    if history.get().project.name == model::project::NEW_HARNESS_NAME {
+        let mut next = history.get().clone();
+        next.project.name = harness_name(&path);
+        history.edit(next.clone());
+        renamed = Some(Box::new(next));
+    }
+    save_to(&app, &state, history, &path)?;
+    Ok(SaveResult::Saved { renamed })
+}
+
+/// El nombre que toma un arnés nuevo: el de su archivo, sin ".harness.db".
+fn harness_name(path: &str) -> String {
+    let name = std::path::Path::new(path)
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    name.strip_suffix(".harness").unwrap_or(&name).to_string()
+}
+
+/// Si guardar en `path` pisaría lo que otro escribió en el arnés abierto.
+fn changed_outside(state: &AppState, path: &str) -> bool {
+    let file = state.project_file.lock().unwrap();
+    file.as_ref()
+        .is_some_and(|f| f.path() == path && f.changed_outside())
 }
 
 /// Un proyecto con referencias colgadas no se guarda (Checks lo muestra como error).
@@ -355,7 +415,7 @@ fn save_to(
     let mut conn = db::project_for_saving(path)?;
     model::project::save(&mut conn, history.get()).map_err(|e| e.to_string())?;
     // "Save as" a otro archivo: las revisiones congeladas viajan con el arnés.
-    let previous = state.project_path.lock().unwrap().clone();
+    let previous = state.project_path();
     if previous.as_deref() != Some(path) {
         let source = match previous.filter(|p| std::path::Path::new(p).is_file()) {
             Some(p) => Some(db::open_project(&p)?),
@@ -364,8 +424,9 @@ fn save_to(
         revisions::replace_all(source.as_ref(), &mut conn)
             .map_err(|e| format!("the harness was written, but not its revisions: {e}"))?;
     }
+    drop(conn);
     history.mark_saved();
-    *state.project_path.lock().unwrap() = Some(path.to_string());
+    *state.project_file.lock().unwrap() = Some(OpenFile::new(path));
     remember_project(app, path);
     recovery::discard(app);
     Ok(())
@@ -374,10 +435,7 @@ fn save_to(
 /// Archivo del proyecto abierto, para las revisiones (viven adentro).
 fn revisions_file(state: &AppState) -> Result<String, String> {
     state
-        .project_path
-        .lock()
-        .unwrap()
-        .clone()
+        .project_path()
         .filter(|p| std::path::Path::new(p).is_file())
         .ok_or_else(|| {
             "Save the harness to a file first: its revisions are kept inside it.".to_string()
@@ -408,6 +466,9 @@ fn freeze_revision(
         return Err("the revision needs a name (A, B, 2…)".into());
     }
     let path = revisions_file(&state)?;
+    if changed_outside(&state, &path) {
+        return Err("another computer or program changed the harness file since you opened it. Save the harness first (it asks which version to keep)".into());
+    }
     if revisions::label_taken(&db::open_project(&path)?, &label)? {
         return Err(format!("there's already a revision {label} in this file"));
     }
@@ -421,8 +482,21 @@ fn freeze_revision(
         history.edit(next);
     }
     save_to(&app, &state, history, &path)?;
-    revisions::freeze(&db::open_project(&path)?, &label, &notes, history.get())?;
+    write_revisions(&state, |conn| {
+        revisions::freeze(conn, &label, &notes, history.get())
+    })?;
     Ok(history.get().clone())
+}
+
+/// Escribe en las revisiones del archivo abierto (ver `OpenFile::write`).
+fn write_revisions<R>(
+    state: &AppState,
+    f: impl FnOnce(&rusqlite::Connection) -> Result<R, String>,
+) -> Result<R, String> {
+    revisions_file(state)?;
+    let mut guard = state.project_file.lock().unwrap();
+    let file = guard.as_mut().ok_or("no project open")?;
+    file.write(|path| f(&db::open_project(path)?))
 }
 
 /// El arnés tal como quedó en una revisión (para comparar).
@@ -444,7 +518,7 @@ fn export_revision(id: i64, path: String, state: State<AppState>) -> Result<(), 
 
 #[tauri::command]
 fn delete_revision(id: i64, state: State<AppState>) -> Result<(), String> {
-    revisions::delete(&db::open_project(&revisions_file(&state)?)?, id)
+    write_revisions(&state, |conn| revisions::delete(conn, id))
 }
 
 /// Otro arnés, solo para comparar: el archivo no se toca (ni se migra).
@@ -475,15 +549,11 @@ fn pending_recovery(app: AppHandle) -> Option<PendingRecovery> {
 #[tauri::command]
 fn recover_project(app: AppHandle, state: State<AppState>) -> Result<CurrentProject, String> {
     let r = recovery::pending(&app).ok_or("there's nothing to recover")?;
-    let in_file = r
-        .path
-        .as_deref()
-        .and_then(|p| db::open_project(p).ok())
-        .and_then(|conn| model::project::load(&conn).ok());
+    let in_file = r.path.as_deref().and_then(|p| read_project(p).ok());
     let mut history = History::new(in_file.unwrap_or_else(ProjectData::empty));
     history.edit(r.project.clone());
     *state.project.lock().unwrap() = Some(history);
-    *state.project_path.lock().unwrap() = r.path.clone();
+    *state.project_file.lock().unwrap() = r.path.as_deref().map(OpenFile::new);
     recovery::adopt();
     Ok(CurrentProject {
         project: r.project,
@@ -500,7 +570,7 @@ fn discard_recovery(app: AppHandle) {
 fn new_project(state: State<AppState>) -> ProjectData {
     let project = ProjectData::empty();
     *state.project.lock().unwrap() = Some(History::new(project.clone()));
-    *state.project_path.lock().unwrap() = None;
+    *state.project_file.lock().unwrap() = None;
     project
 }
 
@@ -519,9 +589,9 @@ fn sample_project(app: AppHandle, state: State<AppState>) -> Result<SampleProjec
     let conn = db::open_bundled_project(&path.to_string_lossy())?;
     let project = model::project::load(&conn).map_err(|e| e.to_string())?;
     *state.project.lock().unwrap() = Some(History::new(project.clone()));
-    *state.project_path.lock().unwrap() = None;
+    *state.project_file.lock().unwrap() = None;
     let default = settings::default_library_path(&app).ok();
-    let notice = (state.library_path.lock().unwrap().as_deref() != default.as_deref())
+    let notice = (state.library_path() != default)
         .then(|| "The sample was made with the default library: with another library its parts may not match.".to_string());
     Ok(SampleProject { project, notice })
 }
@@ -676,6 +746,19 @@ fn calc_results(state: State<AppState>) -> Result<CalcResults, String> {
     Ok(results)
 }
 
+/// Quiénes usan una parte de la biblioteca (el arnés abierto, o conectores de la
+/// biblioteca): la pantalla pregunta antes de borrarla. Vacío si nadie.
+#[tauri::command]
+fn part_users(part_id: i64, state: State<AppState>) -> Vec<String> {
+    let project = state.project.lock().unwrap();
+    let library = state.library.lock().unwrap();
+    part_uses::users_of(
+        project.as_ref().map(|history| history.get()),
+        library.get(),
+        part_id,
+    )
+}
+
 // --- Fotos de los conectores --------------------------------------------------
 // Viven en el archivo de la biblioteca, aparte de las fichas (ver library.sql):
 // la pantalla pide la lista y cada foto cuando la muestra, y cargar o sacar una
@@ -687,10 +770,7 @@ const MAX_IMAGE_CHARS: usize = 3_000_000;
 
 fn library_file(state: &AppState) -> Result<String, String> {
     state
-        .library_path
-        .lock()
-        .unwrap()
-        .clone()
+        .library_path()
         .ok_or_else(|| "no library open".to_string())
 }
 
@@ -755,8 +835,12 @@ fn set_connector_image(
             "part #{part_id} isn't a connector of the open library"
         ));
     }
-    let conn = db::open_library(&library_file(&state)?)?;
-    model::library::set_image(&conn, part_id, &view, data.as_deref()).map_err(|e| e.to_string())
+    let mut guard = state.library_file.lock().unwrap();
+    let file = guard.as_mut().ok_or("no library open")?;
+    file.write(|path| {
+        let conn = db::open_library(path)?;
+        model::library::set_image(&conn, part_id, &view, data.as_deref()).map_err(|e| e.to_string())
+    })
 }
 
 /// Guarda un texto exportado (ej. la lista de etiquetas en CSV) en la ruta
@@ -769,6 +853,15 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Primero de todos (lo pide el plugin): abrir el programa otra vez trae
+        // adelante la ventana que ya está. Dos a la vez abrían el mismo arnés y la
+        // misma biblioteca, y la que guardaba última pisaba a la otra.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -806,6 +899,7 @@ pub fn run() {
             node_distances,
             merge_base_library,
             calc_results,
+            part_users,
             connector_image_index,
             connector_image,
             set_connector_image,
@@ -860,7 +954,7 @@ mod tests {
         drop(conn);
 
         let state = AppState::default();
-        *state.library_path.lock().unwrap() = Some(path.clone());
+        *state.library_file.lock().unwrap() = Some(OpenFile::new(&path));
         *state.library_in_sync.lock().unwrap() = true;
         let (opened, notice) = add_new_base_parts(&state, library.clone());
         assert!(notice
@@ -881,10 +975,62 @@ mod tests {
 
         // La próxima vez que se abre el programa no vuelve.
         let state = AppState::default();
-        *state.library_path.lock().unwrap() = Some(path.clone());
+        *state.library_file.lock().unwrap() = Some(OpenFile::new(&path));
         *state.library_in_sync.lock().unwrap() = true;
         let (again, notice) = add_new_base_parts(&state, file.clone());
         assert_eq!((again, notice), (file, None));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn autosave_doesnt_overwrite_another_computers_changes_and_rewrites_a_missing_file_whole() {
+        let path = std::env::temp_dir()
+            .join(format!("harness-test-{}-autosave.db", std::process::id()))
+            .to_string_lossy()
+            .into_owned();
+        let _ = std::fs::remove_file(&path);
+        let save = |library: &Library| {
+            let mut conn = db::library_for_saving(&path).unwrap();
+            model::library::save(&mut conn, library).unwrap();
+        };
+        let on_file = || model::library::load(&db::open_library(&path).unwrap()).unwrap();
+        let named = |library: &Library, name: &str| {
+            let mut next = library.clone();
+            next.parts[0].name = Some(name.into());
+            next
+        };
+        let before = base_library::merge_base_library(&Library::default());
+        save(&before);
+        let state = AppState::default();
+        *state.library_file.lock().unwrap() = Some(OpenFile::new(&path));
+        *state.library_in_sync.lock().unwrap() = true;
+
+        let mine = named(&before, "Mine");
+        assert_eq!(autosave(&state, &before, &mine), None);
+        assert_eq!(on_file(), mine);
+
+        // Otra computadora (o programa) escribe el mismo archivo.
+        let mut theirs = named(&before, "Theirs");
+        theirs
+            .parts
+            .iter_mut()
+            .for_each(|p| p.price_usd = Some(1.0));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        save(&theirs);
+        let error = autosave(&state, &mine, &named(&mine, "Mine again")).unwrap();
+        assert!(error.contains("another computer"), "{error}");
+        assert_eq!(on_file(), theirs);
+
+        // Si el archivo ya no está, se escribe entero, no solo lo que cambió.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(autosave(&state, &mine, &before), None);
+        assert_eq!(on_file(), before);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_new_harness_takes_the_name_of_its_file() {
+        assert_eq!(harness_name("C:/arneses/MOT-01.harness.db"), "MOT-01");
+        assert_eq!(harness_name("C:/arneses/motor.db"), "motor");
     }
 }

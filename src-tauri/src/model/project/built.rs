@@ -64,7 +64,13 @@ pub fn hidden(data: &ProjectData) -> Hidden {
         .filter(|c| connector_ids.contains(&c.id))
         .flat_map(|c| c.cavities.iter().map(|cav| cav.id))
         .collect();
-    let splice_of = |e: &WireEnd| if e.kind == "splice" { e.splice_id } else { None };
+    let splice_of = |e: &WireEnd| {
+        if e.kind == "splice" {
+            e.splice_id
+        } else {
+            None
+        }
+    };
 
     // Los cables de lo que se ocultó a mano.
     let mut wires: BTreeSet<i64> = data
@@ -72,7 +78,9 @@ pub fn hidden(data: &ProjectData) -> Hidden {
         .iter()
         .filter(|w| {
             [&w.end_a, &w.end_b].iter().any(|e| {
-                (e.kind == "cavity" && e.cavity_assignment_id.is_some_and(|id| hidden_cavities.contains(&id)))
+                (e.kind == "cavity"
+                    && e.cavity_assignment_id
+                        .is_some_and(|id| hidden_cavities.contains(&id)))
                     || splice_of(e).is_some_and(|s| marked_splices.contains(&s))
             })
         })
@@ -81,7 +89,10 @@ pub fn hidden(data: &ProjectData) -> Hidden {
 
     let mut by_splice: HashMap<i64, Vec<i64>> = HashMap::new();
     for w in &data.wire_instances {
-        for s in [splice_of(&w.end_a), splice_of(&w.end_b)].into_iter().flatten() {
+        for s in [splice_of(&w.end_a), splice_of(&w.end_b)]
+            .into_iter()
+            .flatten()
+        {
             by_splice.entry(s).or_default().push(w.id);
         }
     }
@@ -107,18 +118,27 @@ pub fn hidden(data: &ProjectData) -> Hidden {
     let splice_ids: BTreeSet<i64> = data
         .splice_instances
         .iter()
-        .filter(|s| marked_splices.contains(&s.id) || emptied(&mut by_splice.get(&s.id).into_iter().flatten().copied()))
+        .filter(|s| {
+            marked_splices.contains(&s.id)
+                || emptied(&mut by_splice.get(&s.id).into_iter().flatten().copied())
+        })
         .map(|s| s.id)
         .collect();
     let ground_ids: BTreeSet<i64> = data
         .ground_points
         .iter()
         .filter(|g| {
-            emptied(&mut data.wire_instances.iter().filter(|w| {
-                [&w.end_a, &w.end_b]
+            emptied(
+                &mut data
+                    .wire_instances
                     .iter()
-                    .any(|e| e.kind == "ground" && e.ground_point_id == Some(g.id))
-            }).map(|w| w.id))
+                    .filter(|w| {
+                        [&w.end_a, &w.end_b]
+                            .iter()
+                            .any(|e| e.kind == "ground" && e.ground_point_id == Some(g.id))
+                    })
+                    .map(|w| w.id),
+            )
         })
         .map(|g| g.id)
         .collect();
@@ -136,7 +156,10 @@ pub fn hidden(data: &ProjectData) -> Hidden {
                 .splice_instances
                 .iter()
                 .any(|s| s.node_id == Some(node) && !splice_ids.contains(&s.id))
-            || data.component_instances.iter().any(|c| c.node_id == Some(node))
+            || data
+                .component_instances
+                .iter()
+                .any(|c| c.node_id == Some(node))
             || data.wire_instances.iter().any(|w| {
                 !wires.contains(&w.id)
                     && [&w.end_a, &w.end_b]
@@ -257,12 +280,18 @@ pub fn as_built(data: &ProjectData, hidden: &Hidden) -> ProjectData {
     built
         .connector_instances
         .retain(|c| !hidden.connector_ids.contains(&c.id));
-    built.wire_instances.retain(|w| !hidden.wire_ids.contains(&w.id));
+    built
+        .wire_instances
+        .retain(|w| !hidden.wire_ids.contains(&w.id));
     built
         .splice_instances
         .retain(|s| !hidden.splice_ids.contains(&s.id));
-    built.ground_points.retain(|g| !hidden.ground_ids.contains(&g.id));
-    built.segments.retain(|s| !hidden.segment_ids.contains(&s.id));
+    built
+        .ground_points
+        .retain(|g| !hidden.ground_ids.contains(&g.id));
+    built
+        .segments
+        .retain(|s| !hidden.segment_ids.contains(&s.id));
     built.nodes.retain(|n| !hidden.node_ids.contains(&n.id));
     for n in &mut built.nodes {
         n.termination_segment_ids
@@ -271,7 +300,9 @@ pub fn as_built(data: &ProjectData, hidden: &Hidden) -> ProjectData {
     for g in &mut built.twist_groups {
         g.wire_instance_ids.retain(|w| !hidden.wire_ids.contains(w));
     }
-    built.twist_groups.retain(|g| !g.wire_instance_ids.is_empty());
+    built
+        .twist_groups
+        .retain(|g| !g.wire_instance_ids.is_empty());
     let cables: HashSet<i64> = built
         .wire_instances
         .iter()
@@ -317,7 +348,11 @@ mod tests {
         assert_eq!(h.splice_ids, BTreeSet::from([1, 2]));
         let built = as_built(&p, &h);
         assert_eq!(
-            built.wire_instances.iter().map(|w| w.id).collect::<Vec<_>>(),
+            built
+                .wire_instances
+                .iter()
+                .map(|w| w.id)
+                .collect::<Vec<_>>(),
             vec![8, 9, 10]
         );
         assert!(crate::model::project::dangling_references(&built).is_empty());

@@ -13,6 +13,7 @@ import type { Library } from "../../model/library";
 import type { CostReport, GaugeFacts, Hidden, PinDestinations, RouteLeg } from "../../model/calc";
 import { NodeDialog } from "./NodeDialog";
 import { edgeTypes, nodeTypes } from "../../components/diagram/elements";
+import { FitOnOpen } from "../../components/diagram/FitOnOpen";
 import { useDiagramScale } from "./useDiagramScale";
 import { DIAGRAM_FIT, issuesByElement, nodeData, PASS_THROUGH, segmentData, type HarnessNodeData, type SegmentEdgeData } from "../../components/diagram/flowData";
 import { asBuilt } from "../../logic/hidden";
@@ -387,12 +388,11 @@ export default function Diagram({ project, setProject, library, findings, select
             onEdgeClick={(_e, edge) => onSelect({ kind: "segment", id: Number(edge.id.slice(1)) })}
             onPaneClick={() => onSelect(null)}
             elementsSelectable={false}
-            fitView
-            fitViewOptions={FIT}
             proOptions={{ hideAttribution: true }}
             onInit={setFlow}
             minZoom={0.1}
           >
+            <FitOnOpen />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
             <Controls showInteractive={false} fitViewOptions={FIT} />
           </ReactFlow>

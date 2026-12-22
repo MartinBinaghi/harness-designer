@@ -2,12 +2,13 @@ import { useState } from "react";
 import { partName, partNumberBeside, partLabel, type ConnectorDef, type Library, type Part } from "../../model/library";
 import type { ProjectData } from "../../model/project";
 import { ConnectorFaceView } from "../../components/ConnectorFaceView";
-import { addPart, removePart, setCounterpart, updatePart, updateSubtype } from "../../logic/libraryEdit";
+import { addPart, setCounterpart, updatePart, updateSubtype } from "../../logic/libraryEdit";
 import { CavityEditor, contactSizeSummary } from "./CavityEditor";
 import { ConnectorImages } from "./ConnectorImages";
 import { libraryPartText, searchParts } from "../../logic/partSearch";
 import { PartSelect } from "../../components/PartSelect";
-import { NewPart, numberOrNull, PartNameField, scrollIntoList, type TabProps } from "./shared";
+import { NumberInput } from "../../components/NumberInput";
+import { NewPart, PartNameField, scrollIntoList, type TabProps } from "./shared";
 
 /** Parte trasera del conector: redonda (Ø) o rectangular (ancho × alto, el programa usa la diagonal). */
 function BackSizeFields({ cd, onChange }: { cd: ConnectorDef; onChange: (patch: Partial<ConnectorDef>) => void }) {
@@ -23,13 +24,13 @@ function BackSizeFields({ cd, onChange }: { cd: ConnectorDef; onChange: (patch: 
         <option value="rectangular">Rect.</option>
       </select>
       {cd.back_shape === "round" && (
-        <input type="number" value={cd.back_diameter_mm ?? ""} onChange={(e) => onChange({ back_diameter_mm: numberOrNull(e.currentTarget.value) })} placeholder="Ø" aria-label="Back diameter (mm)" />
+        <NumberInput nullable positive value={cd.back_diameter_mm} onCommit={(v) => onChange({ back_diameter_mm: v })} placeholder="Ø" aria-label="Back diameter (mm)" />
       )}
       {cd.back_shape === "rectangular" && (
         <>
-          <input type="number" value={cd.back_width_mm ?? ""} onChange={(e) => onChange({ back_width_mm: numberOrNull(e.currentTarget.value) })} placeholder="W" aria-label="Back width (mm)" />
+          <NumberInput nullable positive value={cd.back_width_mm} onCommit={(v) => onChange({ back_width_mm: v })} placeholder="W" aria-label="Back width (mm)" />
           ×
-          <input type="number" value={cd.back_height_mm ?? ""} onChange={(e) => onChange({ back_height_mm: numberOrNull(e.currentTarget.value) })} placeholder="H" aria-label="Back height (mm)" />
+          <NumberInput nullable positive value={cd.back_height_mm} onCommit={(v) => onChange({ back_height_mm: v })} placeholder="H" aria-label="Back height (mm)" />
         </>
       )}
     </span>
@@ -84,7 +85,7 @@ function missingData(cd: ConnectorDef, part: Part): string[] {
  * a la izquierda y la ficha del elegido a la derecha, en bloques: parte,
  * terminación, vías con la cara dibujada, imágenes y dónde se usa.
  */
-export function ConnectorDefsTab({ library, setLibrary, partById, project }: TabProps & { project: ProjectData | null }) {
+export function ConnectorDefsTab({ library, setLibrary, partById, deletePart, project }: TabProps & { project: ProjectData | null }) {
   const [search, setSearch] = useState("");
   const [seriesFilter, setSeriesFilter] = useState<string | null>(null);
   const [onlyMissing, setOnlyMissing] = useState(false);
@@ -103,7 +104,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
   );
   const selected = rows.find((r) => r.cd.part_id === selectedId) ?? visible[0] ?? null;
 
-  function deleteConnector(partId: number) {
+  async function deleteConnector(partId: number) {
     // Una carcasa que usa un dispositivo no se borra: el dispositivo quedaría sin conector.
     const usedBy = library.device_defs.filter((d) => d.connectors.some((c) => c.connector_def_id === partId));
     if (usedBy.length > 0) {
@@ -111,8 +112,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
       return;
     }
     const index = visible.findIndex((r) => r.cd.part_id === partId);
-    setSelectedId((visible[index + 1] ?? visible[index - 1])?.cd.part_id ?? null);
-    setLibrary(removePart(setCounterpart(library, partId, null), "connector_defs", partId));
+    if (await deletePart("connector_defs", partId)) setSelectedId((visible[index + 1] ?? visible[index - 1])?.cd.part_id ?? null);
   }
 
   const chip = (label: string, active: boolean, onClick: () => void) => (
@@ -137,7 +137,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
               setSearch("");
             }}
           />
-          <input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search name, series…" aria-label="Search connectors" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="Search name, series…" aria-label="Search connectors" />
           <div className="filter-chips">
             {chip(`All ${rows.length}`, !seriesFilter && !onlyMissing, () => {
               setSeriesFilter(null);
@@ -181,7 +181,7 @@ export function ConnectorDefsTab({ library, setLibrary, partById, project }: Tab
           onCd={(patch) => setLibrary(updateSubtype<"connector_defs", ConnectorDef>(library, "connector_defs", selected.cd.part_id, patch))}
           onCounterpart={(id) => setLibrary(setCounterpart(library, selected.cd.part_id, id))}
           onSelect={setSelectedId}
-          onDelete={() => deleteConnector(selected.cd.part_id)}
+          onDelete={() => void deleteConnector(selected.cd.part_id)}
         />
       ) : (
         <div className="lib-detail">
@@ -234,7 +234,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
             </label>
             <label>
               <span className="field-label">USD</span>
-              <input type="number" value={part.price_usd ?? ""} onChange={(e) => onPart({ price_usd: numberOrNull(e.currentTarget.value) })} placeholder="—" />
+              <NumberInput nullable value={part.price_usd} onCommit={(v) => onPart({ price_usd: v })} placeholder="—" />
             </label>
             <label>
               <span className="field-label">Gender</span>
@@ -303,13 +303,7 @@ function ConnectorDetail({ library, project, cd, part, missing, onPart, onCd, on
             </label>
             <label className="lib-field-wide">
               <span className="field-label" title="Length of the adhesive heat-shrink piece cut for this connector">Adhesive heat-shrink piece (mm)</span>
-              <input
-                type="number"
-                min={0}
-                value={cd.adhesive_heatshrink_length_mm ?? ""}
-                placeholder="—"
-                onChange={(e) => onCd({ adhesive_heatshrink_length_mm: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}
-              />
+              <NumberInput nullable value={cd.adhesive_heatshrink_length_mm} placeholder="—" onCommit={(v) => onCd({ adhesive_heatshrink_length_mm: v })} />
             </label>
           </div>
         </section>
